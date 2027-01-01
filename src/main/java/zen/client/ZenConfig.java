@@ -39,6 +39,8 @@ public final class ZenConfig {
 		int menuRevision = 0;
 		int backgroundColor = 0;
 		int panelColor = 0;
+		int menuColor = 0;
+		double menuOpacity = 0.93;
 		int menuLogo = 0;
 		int font = 0;
 		double hitboxSize = 1.0;
@@ -264,10 +266,27 @@ public final class ZenConfig {
 		return (int) Math.round(style(box)[3]);
 	}
 
-	/** What is drawn: 0 smoke, 1 frost, 2 tint, 3 nothing. */
+	/** Background styles as saved, in the order the menu lists them. 3 has always meant none. */
+	public static final String[] STYLE_NAMES = {"Smoke", "Frost", "Tint", "Solid", "Outline", "None"};
+	public static final int[] STYLE_CODES = {0, 1, 2, 4, 5, 3};
+
+	/** Where a saved style sits in {@link #STYLE_NAMES}. */
+	public static int styleIndex(int code) {
+		for (int i = 0; i < STYLE_CODES.length; i++) {
+			if (STYLE_CODES[i] == code) return i;
+		}
+		return 0;
+	}
+
+	/** Styles that are painted in the chosen background colour. */
+	private static boolean coloured(int code) {
+		return code == 2 || code == 4 || code == 5;
+	}
+
+	/** What is drawn: one of {@link #STYLE_CODES}. */
 	public static int boxGlass(HudBox box) {
 		int own = boxChoice(box);
-		if (own >= 0) return Math.min(own, 3);
+		if (own >= 0) return Math.min(own, 5);
 		return isOn(Feature.HUD_BACKGROUND) ? glassStyle() : 3;
 	}
 
@@ -280,20 +299,26 @@ public final class ZenConfig {
 		return (int) Math.round(style(box)[4]);
 	}
 
+	/** True when the box's colour is "whatever the accent is". */
+	public static boolean boxColorIsAccent(HudBox box) {
+		int own = boxColorChoice(box);
+		return Math.floorMod(own < 0 ? panelColorIndex() : own, PANEL_COLORS.length) == 0;
+	}
+
 	public static int boxColor(HudBox box) {
 		int own = boxColorChoice(box);
 		int[] colors = panelColors();
 		return colors[Math.floorMod(own < 0 ? panelColorIndex() : own, colors.length)];
 	}
 
-	/** Picking a colour also turns the box to the tinted style that shows it. */
+	/** Picking a colour also turns the box to a style that shows it. */
 	public static void setBoxColor(HudBox box, int value) {
+		if (!coloured(boxGlass(box))) style(box)[3] = 2;
 		style(box)[4] = value;
-		style(box)[3] = 2;
 		save();
 	}
 
-	public static final int[] TEXT_COLORS = {0xFFF1F3F8, 0, 0xFF5EEAA8, 0xFFFFD83D, 0xFFFF6B7A, 0xFFFF8FD0, 0xFF5CE1FF};
+	public static final int[] TEXT_COLORS = {0xFFF1F3F8, 0, 0xFF5EEAA8, 0xFFFFD83D, 0xFFFF6B7A, 0xFFFF8FD0, 0xFF5CE1FF, 0xFF101010};
 
 	/** The text colours to choose from; the second is your accent colour. */
 	public static int[] textColors() {
@@ -355,7 +380,8 @@ public final class ZenConfig {
 	}
 
 	public static int glassStyle() {
-		return Math.floorMod(data.glassStyle, 3);
+		int code = data.glassStyle;
+		return code == 1 || coloured(code) ? code : 0;
 	}
 
 	public static void setGlassStyle(int value) {
@@ -479,7 +505,8 @@ public final class ZenConfig {
 	}
 
 	/** Colours for the "Tint" HUD panel. The first entry stands for the accent colour. */
-	private static final int[] PANEL_COLORS = {0, 0xFF000000, 0xFF2448A8, 0xFF1F7A55, 0xFF9C2740, 0xFF5B33B0, 0xFFDDE6F5};
+	private static final int[] PANEL_COLORS = {0, 0xFF000000, 0xFF2448A8, 0xFF1F7A55, 0xFF9C2740, 0xFF5B33B0, 0xFFDDE6F5,
+			0xFFE0782A, 0xFFD9B62C, 0xFFE0559B, 0xFF1D97A8, 0xFF3A3F4C};
 
 	public static int panelColorIndex() {
 		return Math.floorMod(data.panelColor, PANEL_COLORS.length);
@@ -493,9 +520,32 @@ public final class ZenConfig {
 
 	public static void setPanelColor(int value) {
 		data.panelColor = value;
-		data.glassStyle = 2;
+		if (!coloured(data.glassStyle)) data.glassStyle = 2;
 		set(Feature.HUD_BACKGROUND, true);
 		save();
+	}
+
+	// ---- the menu window itself
+
+	/** Colours the mod menu can be painted in. */
+	public static final int[] MENU_COLORS = {0xFF101010, 0xFF000000, 0xFF101830, 0xFF1C1230, 0xFF0E2420, 0xFF2A1018, 0xFF24262E};
+
+	public static int menuColorIndex() {
+		return Math.floorMod(data.menuColor, MENU_COLORS.length);
+	}
+
+	public static void setMenuColor(int value) {
+		data.menuColor = value;
+		save();
+	}
+
+	/** How solid the mod menu is. */
+	public static double menuOpacity() {
+		return Math.clamp(data.menuOpacity, 0.4, 1.0);
+	}
+
+	public static void setMenuOpacity(double value) {
+		data.menuOpacity = Math.clamp(value, 0.4, 1.0);
 	}
 
 	/** 0 the Zen logo, 1 the Minecraft logo. */

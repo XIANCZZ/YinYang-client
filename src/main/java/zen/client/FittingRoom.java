@@ -1,7 +1,9 @@
 package zen.client;
 
+import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.util.math.Vec3d;
+import org.joml.Matrix3x2fStack;
 
 import java.util.function.IntConsumer;
 import java.util.function.IntSupplier;
@@ -162,21 +164,15 @@ public final class FittingRoom {
 		double time = Cosmetics.now();
 		switch (kind) {
 			case 0 -> {
-				// A cape hangs flat here, with its pattern moving: one small block per square.
-				double cell = Math.min(width / Cosmetics.CAPE_COLS, height / Cosmetics.CAPE_ROWS);
-				double left = x + (width - cell * Cosmetics.CAPE_COLS) / 2;
-				double top = y + (height - cell * Cosmetics.CAPE_ROWS) / 2;
-				for (int row = 0; row < Cosmetics.CAPE_ROWS; row++) {
-					int from = 0;
-					int color = Cosmetics.capeColor(style, 0, row, time);
-					for (int col = 1; col <= Cosmetics.CAPE_COLS; col++) {
-						int next = col < Cosmetics.CAPE_COLS ? Cosmetics.capeColor(style, col, row, time) : 0;
-						if (col < Cosmetics.CAPE_COLS && next == color) continue;
-						Ui.rrect(context, left + from * cell, top + row * cell, (col - from) * cell, row < Cosmetics.CAPE_ROWS - 1 ? cell + 0.6 : cell, 0, color);
-						from = col;
-						color = next;
-					}
-				}
+				// A cape hangs flat here, with its pattern moving.
+				double tall = Math.min(height, width * 2);
+				Matrix3x2fStack matrices = context.getMatrices();
+				matrices.pushMatrix();
+				matrices.translate((float) (x + (width - tall / 2) / 2), (float) (y + (height - tall) / 2));
+				matrices.scale((float) (tall / CapeArt.TILE_HEIGHT));
+				context.drawTexture(RenderPipelines.GUI_TEXTURED, CapeArt.tile(style), 0, 0, 0, 0, CapeArt.TILE_WIDTH,
+						CapeArt.TILE_HEIGHT, CapeArt.TILE_WIDTH, CapeArt.TILE_HEIGHT, Ui.fade(0xFFFFFFFF));
+				matrices.popMatrix();
 			}
 			case 1 -> SkinPreview.picture(context, x, y, width, height, 180, 0, surface -> Cosmetics.wings(surface, body, style, 0, 0.3));
 			case 2 -> SkinPreview.picture(context, x, y, width, height, 28, 20, surface -> Cosmetics.hat(surface, body, style));

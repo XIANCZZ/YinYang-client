@@ -51,6 +51,19 @@ final class SettingsView {
 
 	private static void draw(DrawContext context, Settings.Setting row, double x, double y, double width, boolean over,
 							 boolean listening) {
+		if (row instanceof Settings.Tiles tiles) {
+			double wide = (width - (tiles.across() - 1) * 3) / tiles.across();
+			int chosen = tiles.selected().getAsInt();
+			for (int i = 0; i < tiles.count(); i++) {
+				double tx = x + (i % tiles.across()) * (wide + 3);
+				double ty = y + (i / tiles.across()) * (tiles.tile() + 3);
+				Ui.rrect(context, tx, ty, wide, tiles.tile(), 5, Ui.withAlpha(0xFFFFFF, i == chosen ? 0.14F : 0.055F));
+				tiles.drawer().draw(context, i, tx, ty, wide, tiles.tile());
+				Ui.ring(context, tx, ty, wide, tiles.tile(), 5, i == chosen ? 2 : 1,
+						i == chosen ? Ui.accent() : Ui.withAlpha(0xFFFFFF, 0.12F));
+			}
+			return;
+		}
 		if (row instanceof Settings.Header header) {
 			String text = header.label().toUpperCase();
 			Ui.draw(context, text, x + 2, y + 5, Ui.accent(), true, 0.66F);
@@ -137,10 +150,27 @@ final class SettingsView {
 	static Hit click(List<Settings.Setting> rows, double x, double top, double width, double mouseX, double mouseY) {
 		double y = top;
 		for (Settings.Setting row : rows) {
-			if (Ui.inside(mouseX, mouseY, x, y, width, row.height())) return click(row, x, width, mouseX);
+			if (Ui.inside(mouseX, mouseY, x, y, width, row.height())) {
+				if (row instanceof Settings.Tiles tiles) {
+					clickTile(tiles, x, y, width, mouseX, mouseY);
+					return Hit.NOTHING;
+				}
+				return click(row, x, width, mouseX);
+			}
 			y += row.height() + GAP;
 		}
 		return Hit.NOTHING;
+	}
+
+	private static void clickTile(Settings.Tiles tiles, double x, double y, double width, double mouseX, double mouseY) {
+		double wide = (width - (tiles.across() - 1) * 3) / tiles.across();
+		for (int i = 0; i < tiles.count(); i++) {
+			if (Ui.inside(mouseX, mouseY, x + (i % tiles.across()) * (wide + 3), y + (i / tiles.across()) * (tiles.tile() + 3),
+					wide, tiles.tile())) {
+				tiles.choose().accept(i);
+				return;
+			}
+		}
 	}
 
 	private static Hit click(Settings.Setting row, double x, double width, double mouseX) {

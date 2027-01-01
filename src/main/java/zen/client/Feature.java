@@ -89,7 +89,6 @@ public enum Feature {
 	HIT_SOUND(Category.PVP, "Hit sound", false, "A sound when your hit lands"),
 	TOTEM_POPS(Category.PVP, "Totem pops", true, "Counts the totems each player used"),
 	EFFECT_WARNING(Category.PVP, "Effect warning", true, "Tells you when an effect is running out"),
-	TARGET_HUD(Category.PVP, "Target panel", true, "Health and gear of who you aim at"),
 	FIGHT_RECAP(Category.PVP, "Fight recap", true, "Hits and damage in chat after a fight, only you see it"),
 	HEIGHT_LIMIT(Category.PVP, "Build limit", false, "Blocks left when you are near the top of the world"),
 	COPY_COORDS(Category.QOL, "Copy coords", true, "A key that copies your position"),

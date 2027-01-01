@@ -273,6 +273,24 @@ public class ZenGameTest implements FabricClientGameTest {
 			context.getInput().releaseKey(org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT_ALT);
 			context.waitTicks(5);
 
+			// New looks, seen in the world: dragon wings with a new cape and hat.
+			set(Feature.CAPE, true);
+			set(Feature.WINGS, true);
+			set(Feature.HAT, true);
+			ZenConfig.setCapeStyle(12);
+			ZenConfig.setWingStyle(8);
+			ZenConfig.setHatStyle(16);
+			context.runOnClient(client -> client.options.setPerspective(net.minecraft.client.option.Perspective.THIRD_PERSON_BACK));
+			context.waitTicks(30);
+			context.takeScreenshot("7i-dragon-wings");
+			set(Feature.WINGS, false);
+			ZenConfig.setCapeStyle(14);
+			context.waitTicks(20);
+			context.takeScreenshot("7j-sharp-cape");
+			ZenConfig.setCapeStyle(0);
+			ZenConfig.setWingStyle(0);
+			ZenConfig.setHatStyle(0);
+
 			// Cosmetics from behind and in front, and the new combat aids.
 			context.setScreen(() -> null);
 			for (Feature feature : new Feature[]{Feature.CAPE, Feature.WINGS, Feature.HALO, Feature.HAT,
@@ -471,10 +489,26 @@ public class ZenGameTest implements FabricClientGameTest {
 			});
 			context.waitTicks(15);
 			context.takeScreenshot("4b-hud-editor-box");
+			context.setScreen(() -> {
+				HudEditorScreen editor = new HudEditorScreen();
+				editor.showList();
+				return editor;
+			});
+			context.waitTicks(15);
+			context.takeScreenshot("4b-hud-editor-list");
+			// The new background styles.
+			ZenConfig.setBoxGlass(HudBox.FPS, 4);
+			ZenConfig.setBoxGlass(HudBox.PING, 5);
+			ZenConfig.setBoxColor(HudBox.COORDS, 7);
+			ZenConfig.setBoxGlass(HudBox.COORDS, 4);
+			context.setScreen(() -> null);
+			context.waitTicks(10);
+			context.takeScreenshot("4e-hud-solid-outline");
+			for (HudBox box : HudBox.values()) ZenConfig.resetBox(box);
 
 			// A small, phone sized screen: the same GUI at a larger scale.
 			context.runOnClient(client -> client.getWindow().setScaleFactor(3));
-			for (int tab : new int[]{0, 1, 3, 4, 5}) {
+			for (int tab : new int[]{0, 2, 3, 5, 6, 7}) {
 				ZenScreen.selectTab(tab);
 				context.setScreen(ZenScreen::new);
 				context.waitTicks(30);
@@ -502,7 +536,7 @@ public class ZenGameTest implements FabricClientGameTest {
 			context.takeScreenshot("0m-scene-" + scene);
 		}
 		ZenConfig.setScene(0);
-		// Pointing at an icon of the menu's rail names it.
+		// Pointing at a tab lights it.
 		ZenScreen.selectTab(1);
 		context.setScreen(ZenScreen::new);
 		context.waitTicks(20);
@@ -510,8 +544,8 @@ public class ZenGameTest implements FabricClientGameTest {
 			double scale = client.getWindow().getScaleFactor();
 			int w = Math.min(client.getWindow().getScaledWidth() - 12, 470);
 			int h = Math.min(client.getWindow().getScaledHeight() - 12, 290);
-			return new double[]{((client.getWindow().getScaledWidth() - w) / 2 + 20) * scale,
-					((client.getWindow().getScaledHeight() - h) / 2 + 47) * scale};
+			return new double[]{((client.getWindow().getScaledWidth() - w) / 2 + w / 2) * scale,
+					((client.getWindow().getScaledHeight() - h) / 2 + 41) * scale};
 		});
 		context.getInput().setCursorPos(over[0], over[1]);
 		context.waitTicks(10);
@@ -541,7 +575,7 @@ public class ZenGameTest implements FabricClientGameTest {
 		// The skin preview, from the front, the back and on a small screen.
 		for (Feature feature : new Feature[]{Feature.CAPE, Feature.WINGS, Feature.HAT, Feature.HALO}) set(feature, true);
 		ZenConfig.setHatStyle(0);
-		ZenScreen.selectTab(ZenScreen.tabCount() - 2);
+		ZenScreen.selectTab(ZenScreen.tabCount() - 3);
 		double[] angles = {25, 150, 270};
 		for (int i = 0; i < angles.length; i++) {
 			zen.client.SkinPreview.hold(angles[i]);
@@ -568,6 +602,18 @@ public class ZenGameTest implements FabricClientGameTest {
 			context.waitTicks(20);
 			context.takeScreenshot("0k-picker-" + kind);
 		}
+		ZenConfig.setWingStyle(8);
+		ZenConfig.setCapeStyle(15);
+		zen.client.FittingRoom.show(1);
+		ZenScreen.scrollNext(1000);
+		context.setScreen(ZenScreen::new);
+		context.waitTicks(20);
+		context.takeScreenshot("0k-picker-1-bottom");
+		ZenScreen.scrollNext(1000);
+		zen.client.FittingRoom.show(0);
+		context.setScreen(ZenScreen::new);
+		context.waitTicks(20);
+		context.takeScreenshot("0k-picker-0-bottom");
 		zen.client.FittingRoom.show(2);
 		ZenScreen.scrollNext(1000);
 		context.setScreen(ZenScreen::new);
@@ -587,11 +633,16 @@ public class ZenGameTest implements FabricClientGameTest {
 		context.takeScreenshot("0l-picker-small");
 		context.runOnClient(client -> client.getWindow().setScaleFactor(2));
 
-		// The wrapped row of background choices.
-		ZenScreen.selectTab(ZenScreen.tabCount() - 1);
+		// The Style tab: fonts and backgrounds, then further down.
+		ZenScreen.selectTab(ZenScreen.tabCount() - 2);
 		context.setScreen(ZenScreen::new);
 		context.waitTicks(20);
 		context.takeScreenshot("0h-style-tab");
+		ZenScreen.selectTab(ZenScreen.tabCount() - 2);
+		ZenScreen.scrollNext(190);
+		context.setScreen(ZenScreen::new);
+		context.waitTicks(20);
+		context.takeScreenshot("0h-style-tab-lower");
 		ZenConfig.setBackground(0);
 		context.runOnClient(client -> client.getWindow().setScaleFactor(3));
 		context.setScreen(net.minecraft.client.gui.screen.TitleScreen::new);

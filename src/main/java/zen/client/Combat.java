@@ -140,7 +140,8 @@ public final class Combat {
 		if (entity instanceof PlayerEntity player) pops.remove(player.getName().getString());
 	}
 
-	static final String[] KILL_EFFECTS = {"Flames", "Hearts", "Totem", "Sparks", "Lightning", "Soul", "Portal"};
+	static final String[] KILL_EFFECTS = {"Flames", "Hearts", "Totem", "Sparks", "Lightning", "Soul", "Portal",
+			"End rods", "Snow", "Notes", "Cherry", "Sculk", "Boom"};
 
 	private static void burst(MinecraftClient client, Entity entity) {
 		net.minecraft.particle.SimpleParticleType particle = switch (ZenConfig.killEffect()) {
@@ -150,6 +151,12 @@ public final class Combat {
 			case 4 -> net.minecraft.particle.ParticleTypes.ELECTRIC_SPARK;
 			case 5 -> net.minecraft.particle.ParticleTypes.SOUL;
 			case 6 -> net.minecraft.particle.ParticleTypes.REVERSE_PORTAL;
+			case 7 -> net.minecraft.particle.ParticleTypes.END_ROD;
+			case 8 -> net.minecraft.particle.ParticleTypes.SNOWFLAKE;
+			case 9 -> net.minecraft.particle.ParticleTypes.NOTE;
+			case 10 -> net.minecraft.particle.ParticleTypes.CHERRY_LEAVES;
+			case 11 -> net.minecraft.particle.ParticleTypes.SCULK_SOUL;
+			case 12 -> net.minecraft.particle.ParticleTypes.EXPLOSION;
 			default -> net.minecraft.particle.ParticleTypes.SOUL_FIRE_FLAME;
 		};
 		if (ZenConfig.killEffect() == 4) {
@@ -166,7 +173,8 @@ public final class Combat {
 			client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.ENTITY_LIGHTNING_BOLT_THUNDER, 1.4F));
 			return;
 		}
-		for (int i = 0; i < 30; i++) {
+		int pieces = ZenConfig.killEffect() == 12 ? 4 : 30;
+		for (int i = 0; i < pieces; i++) {
 			client.world.addParticleClient(particle,
 					entity.getX() + (Math.random() - 0.5) * entity.getWidth(),
 					entity.getY() + Math.random() * entity.getHeight(),

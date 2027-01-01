@@ -38,7 +38,6 @@ final class Icons {
 			case ENTITIES -> Items.EGG;
 			case BORDER -> Items.BARRIER;
 			case KILL_EFFECT -> Items.TOTEM_OF_UNDYING;
-			case TARGET_HUD -> Items.SPECTRAL_ARROW;
 			case FIGHT_RECAP -> Items.IRON_SWORD;
 			case HEIGHT_LIMIT -> Items.LADDER;
 			case COPY_COORDS -> Items.MAP;
