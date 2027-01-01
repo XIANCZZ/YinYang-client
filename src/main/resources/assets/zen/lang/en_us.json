@@ -1,0 +1,11 @@
+{
+  "key.category.zen.main": "YinYang",
+  "key.zen.menu": "Open YinYang menu",
+  "key.zen.zoom": "Zoom (hold)",
+  "key.zen.sprint": "Toggle sprint",
+  "key.zen.sneak": "Toggle sneak",
+  "key.zen.freelook": "Freelook (hold)",
+  "key.zen.hud": "Show or hide YinYang HUD",
+	"key.zen.waypoints": "Open waypoints",
+  "key.zen.copy": "Copy coordinates"
+}

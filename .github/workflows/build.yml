@@ -1,0 +1,72 @@
+name: Build YinYang
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v4
+      - run: chmod +x gradlew && ./gradlew build --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yinyang-client
+          path: build/libs/*.jar
+      - name: Publish jar as the latest release
+        if: github.ref_name == github.event.repository.default_branch || github.ref_name == 'zen-client'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete zen-latest --yes --cleanup-tag || true
+          gh release create zen-latest build/libs/*.jar --title "YinYang (latest build)" --notes "Built from ${GITHUB_SHA}" --target "${GITHUB_SHA}"
+
+  # Starts the real game with Zen installed and saves screenshots.
+  game-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install a virtual screen
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libgl1-mesa-dri libglx-mesa0 libxxf86vm1 libxrender1 libxtst6 libxi6 libxcursor1 libxrandr2 libxinerama1
+      - name: Run the client game test
+        run: |
+          chmod +x gradlew
+          xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew runClientGameTest --stacktrace
+      - name: Publish screenshots
+        if: always() && github.ref_name == github.event.repository.default_branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p shots
+          find build/run -path '*screenshots*' -name '*.png' -exec cp {} shots/ \;
+          cp "$(find build/run -name latest.log | head -1)" shots/game-log.txt || true
+          ls -l shots
+          gh release delete zen-screenshots --yes --cleanup-tag || true
+          gh release create zen-screenshots shots/* --prerelease --title "YinYang test screenshots" --notes "Taken by the game test from ${GITHUB_SHA}" --target "${GITHUB_SHA}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: game-test-output
+          path: |
+            build/run/**/screenshots/*.png
+            build/run/**/logs/latest.log
+            build/run/**/crash-reports/*
+          if-no-files-found: warn

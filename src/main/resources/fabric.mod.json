@@ -1,0 +1,20 @@
+{
+	"schemaVersion": 1,
+	"id": "zen",
+	"version": "${version}",
+	"name": "YinYang",
+	"description": "A small HUD, quality of life and PvP info client.",
+	"authors": ["XIANCZZ"],
+	"icon": "assets/zen/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": ["zen.client.ZenClient"]
+	},
+	"mixins": ["zen.mixins.json"],
+	"depends": {
+		"fabricloader": ">=0.17.3",
+		"minecraft": "1.21.11",
+		"java": ">=21",
+		"fabric-api": "*"
+	}
+}

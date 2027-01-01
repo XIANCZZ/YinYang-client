@@ -1,0 +1,10 @@
+{
+	"schemaVersion": 1,
+	"id": "zen-gametest",
+	"version": "1.0.0",
+	"name": "Zen game test",
+	"environment": "client",
+	"entrypoints": {
+		"fabric-client-gametest": ["zen.gametest.ZenGameTest"]
+	}
+}

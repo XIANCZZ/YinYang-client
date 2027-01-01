@@ -1,0 +1,7 @@
+{
+	"required": true,
+	"package": "zen.client.mixin",
+	"compatibilityLevel": "JAVA_21",
+	"client": ["GameRendererMixin", "MouseMixin", "SimpleOptionAccessor", "InGameOverlayRendererMixin", "WorldMixin", "ClientWorldMixin", "WorldRendererMixin", "GuiRendererMixin", "EntityMixin", "CameraMixin", "TitleScreenMixin", "ScreenMixin", "CameraAccessor", "ChatHudMixin", "DebugRendererMixin", "OverlayTextureAccessor", "HandledScreenAccessor", "EntityStatusMixin", "HeldItemRendererMixin", "ToastManagerMixin", "NameTagMixin", "NameBadgeMixin", "InactivityFpsLimiterMixin", "EntityRenderManagerMixin", "ParticleManagerMixin", "InGameHudMixin", "ItemEntityRendererMixin", "ItemEntityRenderStateMixin"],
+	"injectors": { "defaultRequire": 1 }
+}
