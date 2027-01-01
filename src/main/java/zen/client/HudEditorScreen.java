@@ -89,7 +89,7 @@ public class HudEditorScreen extends Screen {
 			return list;
 		}
 		String look = ZenConfig.STYLE_NAMES[ZenConfig.styleIndex(ZenConfig.boxGlass(box))];
-		row(list, y, new double[]{44, 44, 78, 44, 44}, new String[]{"Size \u2212", "Size +", "Back: " + look, "Fade +", "Fade \u2212"},
+		row(list, y, new double[]{44, 44, 78, 44, 44}, new String[]{"Size \u2212", "Size +", "BG: " + look, "Fade +", "Fade \u2212"},
 				new Runnable[]{() -> resize(box, -0.1), () -> resize(box, 0.1), () -> nextStyle(box), () -> fade(box, -0.1),
 						() -> fade(box, 0.1)}, "");
 		row(list, y + BUTTON + 3, new double[]{50, 50, 36, 50, 50}, new String[]{"Colour", "Settings", "Hide", "Reset", "Done"},
