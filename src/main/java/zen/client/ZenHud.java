@@ -113,7 +113,6 @@ public final class ZenHud {
 		if (ZenConfig.isOn(Feature.ITEM_COUNTS) || ZenConfig.isOn(Feature.POTION_COUNT)) scoped(context, HudBox.ITEMS, () -> renderItemCounts(context, player));
 		if (ZenConfig.isOn(Feature.INVENTORY)) scoped(context, HudBox.INVENTORY, () -> renderInventory(context, client, player));
 		if (ZenConfig.isOn(Feature.PICKUPS)) scoped(context, HudBox.PICKUPS, () -> renderPickups(context));
-		if (ZenConfig.isOn(Feature.TARGET_HUD)) scoped(context, HudBox.TARGET, () -> renderTarget(context, client, player));
 		// With the armor box on, the warning is drawn as part of it.
 		if (ZenConfig.isOn(Feature.LOW_ARMOR) && !ZenConfig.isOn(Feature.ARMOR)) renderArmorWarning(context, player);
 		if (ZenConfig.isOn(Feature.COMBO)) renderCombo(context);
@@ -427,61 +426,6 @@ public final class ZenHud {
 
 	private static void background(DrawContext context, double x, double y, double width, double height) {
 		Ui.glass(context, x, y, width, height, 6);
-	}
-
-	// ------------------------------------------------------------ target panel
-
-	private static LivingEntity target;
-	private static long targetSeen;
-
-	/** Who is under the crosshair: name, health, distance and gear. Stays a moment after you look away. */
-	private static void renderTarget(DrawContext context, MinecraftClient client, PlayerEntity player) {
-		long now = System.currentTimeMillis();
-		if (client.targetedEntity instanceof LivingEntity living
-				&& !(living instanceof net.minecraft.entity.decoration.ArmorStandEntity)
-				&& !living.isInvisibleTo(player)) {
-			target = living;
-			targetSeen = now;
-		}
-		if (target == null) return;
-		if (now - targetSeen > 1500 || !target.isAlive() || target.isRemoved()
-				|| client.world.getEntityById(target.getId()) != target || target.isInvisibleTo(player)) {
-			target = null;
-			return;
-		}
-
-		double width = HudBox.TARGET.width;
-		double height = HudBox.TARGET.height;
-		double[] at = place(context, HudBox.TARGET, width, height);
-		double x = at[0];
-		double y = at[1];
-		background(context, x, y, width, height);
-
-		float health = target.getHealth() + target.getAbsorptionAmount();
-		float max = Math.max(1.0F, target.getMaxHealth());
-		double share = Math.clamp(health / (double) max, 0.0, 1.0);
-		int color = share > 0.5 ? Ui.GOOD : share > 0.25 ? Ui.WARN : Ui.BAD;
-
-		String distance = String.format("%.1f m", player.distanceTo(target));
-		double room = width - 20 - Ui.width(distance, false, 0.85F);
-		String name = Ui.fit(target.getDisplayName().getString(), true, 0.9F, (int) room);
-		Ui.draw(context, name, x + 6, y + 4, Ui.TEXT, true, 0.9F, true);
-		Ui.drawRight(context, distance, x + width - 6, y + 4.4, Ui.MUTED, false, 0.85F);
-
-		Ui.rrect(context, x + 6, y + 15, width - 12, 3, 1.5, Ui.withAlpha(0xFFFFFF, 0.14F));
-		Ui.rrect(context, x + 6, y + 15, (width - 12) * share, 3, 1.5, color);
-		Ui.draw(context, String.format("%.1f", health), x + 6, y + 29, color, true, 0.85F, true);
-
-		int slotX = (int) Math.round(x + width - 6 - 5 * 17);
-		int slotY = (int) Math.round(y + 24);
-		for (EquipmentSlot slot : ARMOR_SLOTS) {
-			ItemStack stack = target.getEquippedStack(slot);
-			if (!stack.isEmpty()) {
-				context.drawItem(stack, slotX, slotY);
-				context.drawStackOverlay(client.textRenderer, stack, slotX, slotY);
-			}
-			slotX += 17;
-		}
 	}
 
 	// ------------------------------------------------------------ keystrokes

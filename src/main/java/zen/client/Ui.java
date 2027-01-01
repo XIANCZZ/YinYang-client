@@ -253,6 +253,7 @@ public final class Ui {
 	private static float boxRound = 1.3F;
 	private static int boxGlass = 0;
 	private static int boxTint = 0xFF000000;
+	private static boolean boxAccent;
 
 	/** Chooses the look of the glass panels drawn until {@link #endBox()}. */
 	public static void beginBox(HudBox box) {
@@ -260,6 +261,7 @@ public final class Ui {
 		boxRound = (float) ZenConfig.boxRoundness(box);
 		boxGlass = ZenConfig.boxGlass(box);
 		boxTint = ZenConfig.boxColor(box);
+		boxAccent = ZenConfig.boxColorIsAccent(box);
 	}
 
 	public static float backdropOpacity() {
@@ -276,6 +278,7 @@ public final class Ui {
 		boxRound = (float) ZenConfig.roundness();
 		boxGlass = ZenConfig.glassStyle();
 		boxTint = ZenConfig.panelColors()[ZenConfig.panelColorIndex()];
+		boxAccent = ZenConfig.panelColorIndex() == 0;
 	}
 
 	/**
@@ -289,7 +292,7 @@ public final class Ui {
 		int accent = accent();
 		int deep = accentDeep();
 
-		if (Glass.ready()) {
+		if (Glass.ready() && boxGlass < 3) {
 			// The background slider sets how strongly the glass is tinted.
 			float strength = Math.min(1.25F, op / 0.75F);
 			int tint = switch (boxGlass) {
@@ -298,6 +301,16 @@ public final class Ui {
 				default -> withAlpha(0x0A0A0A, 0.70F * strength);
 			};
 			liquid(context, x, y, w, h, r, tint);
+			return;
+		}
+
+		if (boxGlass == 4) { // Solid: one flat colour
+			int flat = boxAccent ? mix(boxTint, 0xFF000000, 0.82F) : boxTint;
+			rrect(context, x, y, w, h, r, withAlpha(flat, op));
+			return;
+		}
+		if (boxGlass == 5) { // Outline: only a border
+			ring(context, x, y, w, h, r, 2, withAlpha(boxTint, Math.min(1.0F, op * 1.3F)));
 			return;
 		}
 
@@ -394,6 +407,23 @@ public final class Ui {
 	public static Text text(String value, boolean bold) {
 		Face face = FACES[ZenConfig.font()];
 		return Text.literal(value).setStyle(bold ? face.bold() : face.regular());
+	}
+
+	/** The width of text written in one of the fonts, whichever is chosen. */
+	static float widthIn(int font, String value, float scale) {
+		return renderer().getWidth(Text.literal(value).setStyle(FACES[font].bold())) * scale;
+	}
+
+	/** Writes in one of the fonts, whichever is chosen, to show what it looks like. */
+	static void drawIn(DrawContext context, int font, String value, double centerX, double y, int color, float scale) {
+		color = fade(color);
+		if ((color >>> 24) < 12) return;
+		Matrix3x2fStack matrices = context.getMatrices();
+		matrices.pushMatrix();
+		matrices.translate((float) (centerX - widthIn(font, value, scale) / 2.0), (float) y);
+		matrices.scale(scale, scale);
+		context.drawText(renderer(), Text.literal(value).setStyle(FACES[font].bold()), 0, 0, color, false);
+		matrices.popMatrix();
 	}
 
 	public static float width(String value, boolean bold, float scale) {

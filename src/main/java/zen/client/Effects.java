@@ -17,7 +17,7 @@ import java.util.Random;
  */
 final class Effects {
 	private enum Shape {
-		SPARK, STAR, HEART, NOTE, FLAKE, PETAL, FLAME, ORB, RING, CRIT, SMOKE
+		SPARK, STAR, HEART, NOTE, FLAKE, PETAL, FLAME, ORB, RING, CRIT, SMOKE, BUBBLE, BOLT, LEAF
 	}
 
 	/** How one design behaves: rise is blocks a second, pull is how fast that changes. */
@@ -33,9 +33,20 @@ final class Effects {
 			case 5 -> new Look(Shape.PETAL, 0xFFFF9EC4, 0.10, -0.28, 0.0, 3.0);
 			case 6 -> new Look(Shape.FLAME, 0xFF35E0E8, 0.11, 0.45, 0.0, 0.0);
 			case 7 -> new Look(Shape.ORB, 0xFFB45CF0, 0.09, 0.15, 0.0, 0.0);
+			case 8 -> new Look(Shape.STAR, 0xFFFFE27A, 0.09, 0.18, 0.0, 1.6);
+			case 9 -> new Look(Shape.BUBBLE, 0xFF9FE8FF, 0.085, 0.45, 0.0, 0.0);
+			case 10 -> new Look(Shape.BOLT, 0xFFFFE94A, 0.12, 0.20, 0.0, 0.0);
+			case 11 -> new Look(Shape.LEAF, 0xFF7FC24A, 0.10, -0.28, 0.0, 2.5);
+			case 12 -> new Look(Shape.SPARK, 0xFF9333EA, 0.12, 0.30, 0.0, 2.0);
+			case 13 -> new Look(Shape.ORB, YIN_YANG, 0.09, 0.15, 0.0, 0.0);
 			default -> new Look(Shape.SPARK, 0xFFFFF3B0, 0.11, 0.10, 0.0, 1.2);
 		};
 	}
+
+	/** A colour that stands for "black and white pieces in turn". */
+	private static final int YIN_YANG = 1;
+	/** The hit effect that is a wave of rings. */
+	private static final int SHOCKWAVE = 12;
 
 	private static Look hitLook(int style) {
 		return switch (style) {
@@ -45,6 +56,12 @@ final class Effects {
 			case 4 -> new Look(Shape.FLAME, 0xFF35E0E8, 0.13, 1.0, 0.5, 0.0);
 			case 5 -> new Look(Shape.NOTE, 0, 0.12, 1.3, -2.0, 0.0);
 			case 6 -> new Look(Shape.SMOKE, 0xFF9AA0AE, 0.16, 0.5, 0.3, 0.0);
+			case 7 -> new Look(Shape.STAR, 0xFFFFE27A, 0.13, 1.1, -3.0, 4.0);
+			case 8 -> new Look(Shape.BUBBLE, 0xFF9FE8FF, 0.11, 0.8, 0.6, 0.0);
+			case 9 -> new Look(Shape.BOLT, 0xFFFFE94A, 0.18, 0.2, -0.5, 0.0);
+			case 10 -> new Look(Shape.PETAL, 0xFFFF9EC4, 0.12, 1.0, -2.2, 6.0);
+			case 11 -> new Look(Shape.SPARK, 0xFFA855F7, 0.15, 0.2, 0.6, 3.0);
+			case 12 -> new Look(Shape.SPARK, 0xFFFFFFFF, 0.10, 0.0, 0.0, 0.0);
 			default -> new Look(Shape.CRIT, 0xFFFFD83D, 0.14, 1.2, -5.0, 0.0);
 		};
 	}
@@ -94,6 +111,10 @@ final class Effects {
 		long now = System.currentTimeMillis();
 		add(new Bit(middle, Vec3d.ZERO, now, 0.35, new Look(Shape.RING, look.color(), 0.2, 0, 0, 0),
 				color(look, 0.3), 0));
+		if (ZenConfig.hitStyle() == SHOCKWAVE) {
+			add(new Bit(middle, Vec3d.ZERO, now, 0.5, new Look(Shape.RING, look.color(), 0.32, 0, 0, 0), 0xFFBFE9FF, 0));
+			add(new Bit(middle, Vec3d.ZERO, now, 0.65, new Look(Shape.RING, look.color(), 0.44, 0, 0, 0), 0x99FFFFFF, 0));
+		}
 		for (int i = 0; i < 14; i++) {
 			double angle = random.nextDouble() * Math.PI * 2;
 			double out = 0.6 + random.nextDouble() * 1.4;
@@ -133,18 +154,83 @@ final class Effects {
 
 	// ------------------------------------------------------------ aura
 
-	/** Two strands of lights climbing round the body, worked out from the time alone. */
+	/** Which trail's shapes each aura borrows. */
+	private static final int[] AURA_LOOKS = {0, 1, 2, 4, 6, 5, 12, 8, 10, 0, 11, 13, 3};
+	private static final int RINGS = 9;
+	private static final int YINYANG_AURA = 11;
+	private static final int LIGHTNING_AURA = 8;
+	private static final int ENDER_AURA = 6;
+
+	/** Lights moving round the body, worked out from the time alone. */
 	static void aura(Cosmetics.Surface surface, Vec3d feet, Vec3d right, double time, int style, double zoom) {
-		// The aura borrows the shapes of the trails.
-		int[] trails = {0, 1, 2, 4, 6, 5};
-		Look look = bigger(trailLook(trails[style]), zoom * 0.8);
+		Look look = bigger(trailLook(AURA_LOOKS[style]), zoom * 0.8);
 		Vec3d up = new Vec3d(0, 1, 0);
-		int count = 10;
-		for (int i = 0; i < count; i++) {
-			double phase = frac(time / 3.0 + i / (double) count);
-			double angle = time * 1.8 + i * Math.PI * 2 / count + (i % 2) * Math.PI;
-			Vec3d at = feet.add(Math.cos(angle) * 0.62, 0.1 + phase * 1.8, Math.sin(angle) * 0.62);
-			draw(surface, at, right, up, look, color(look, i / (double) count), phase * 0.9 + 0.05, time + i);
+		switch (style) {
+			case RINGS -> {
+				// Hoops of light rising from the ground.
+				for (int ring = 0; ring < 3; ring++) {
+					double phase = frac(time / 2.4 + ring / 3.0);
+					double radius = 0.72 - 0.16 * phase;
+					int color = Ui.withAlpha(Ui.mix(Ui.accent(), 0xFF7DD3FC, ring / 2.0F), (float) Math.sin(phase * Math.PI));
+					hoop(surface, feet.add(0, 0.05 + phase * 1.85, 0), radius, 0.045 * zoom, color);
+				}
+			}
+			case YINYANG_AURA -> {
+				// A black and a white light chasing each other, each with a tail.
+				for (int side = 0; side < 2; side++) {
+					for (int i = 0; i < 9; i++) {
+						double angle = time * 2.6 + side * Math.PI - i * 0.22;
+						double height = 0.95 + 0.38 * Math.sin(time * 1.3 - i * 0.12 + side * Math.PI);
+						Vec3d at = feet.add(Math.cos(angle) * 0.68, height, Math.sin(angle) * 0.68);
+						Look orb = bigger(look, 1.5 - i * 0.13);
+						draw(surface, at, right, up, orb, side == 0 ? 0xFFFFFFFF : 0xFF141414, 0.2 + i * 0.07, 0);
+					}
+				}
+			}
+			case LIGHTNING_AURA -> {
+				long beat = (long) Math.floor(time * 7);
+				for (int i = 0; i < 7; i++) {
+					double angle = hash(i, beat, 1) * Math.PI * 2;
+					Vec3d at = feet.add(Math.cos(angle) * 0.6, 0.2 + hash(i, beat, 2) * 1.6, Math.sin(angle) * 0.6);
+					draw(surface, at, right, up, bigger(look, 0.8 + hash(i, beat, 3)), color(look, hash(i, beat, 4)), 0.3,
+							(hash(i, beat, 5) - 0.5) * 1.2);
+				}
+			}
+			case ENDER_AURA -> {
+				// Motes drawn in toward you, as round a portal.
+				for (int i = 0; i < 18; i++) {
+					double phase = frac(time / 1.8 + i / 18.0);
+					long cycle = (long) Math.floor(time / 1.8 + i / 18.0);
+					double angle = hash(i, cycle, 1) * Math.PI * 2 + phase * 2.5;
+					double radius = 1.05 * (1 - phase) + 0.25;
+					Vec3d at = feet.add(Math.cos(angle) * radius, 0.15 + hash(i, cycle, 2) * 1.7 + 0.2 * phase,
+							Math.sin(angle) * radius);
+					draw(surface, at, right, up, look, color(look, hash(i, cycle, 3)), phase * 0.9 + 0.05, time + i);
+				}
+			}
+			default -> {
+				// Two strands climbing round the body.
+				int count = 14;
+				for (int i = 0; i < count; i++) {
+					double phase = frac(time / 3.0 + i / (double) count);
+					double angle = time * 1.8 + i * Math.PI * 2 / count + (i % 2) * Math.PI;
+					Vec3d at = feet.add(Math.cos(angle) * 0.62, 0.1 + phase * 1.8, Math.sin(angle) * 0.62);
+					draw(surface, at, right, up, look, color(look, i / (double) count), phase * 0.9 + 0.05, time + i);
+				}
+			}
+		}
+	}
+
+	/** A flat circle lying level. */
+	private static void hoop(Cosmetics.Surface surface, Vec3d centre, double radius, double wide, int color) {
+		int sides = 32;
+		for (int i = 0; i < sides; i++) {
+			double a = i * Math.PI * 2 / sides;
+			double b = (i + 1) * Math.PI * 2 / sides;
+			surface.quad(centre.add(Math.cos(a) * radius, 0, Math.sin(a) * radius),
+					centre.add(Math.cos(b) * radius, 0, Math.sin(b) * radius),
+					centre.add(Math.cos(b) * (radius - wide), wide, Math.sin(b) * (radius - wide)),
+					centre.add(Math.cos(a) * (radius - wide), wide, Math.sin(a) * (radius - wide)), color);
 		}
 	}
 
@@ -211,6 +297,7 @@ final class Effects {
 	/** A design with no colour of its own takes one from the rainbow. */
 	private static int color(Look look, double pick) {
 		if (look.color() == 0) return 0xFF000000 | MathHelper.hsvToRgb((float) Math.min(0.999, pick), 0.6F, 1.0F);
+		if (look.color() == YIN_YANG) return (int) (pick * 97) % 2 == 0 ? 0xFFFFFFFF : 0xFF141414;
 		// A little variety between pieces.
 		return Ui.mix(look.color(), 0xFFFFFFFF, (float) (pick * 0.3));
 	}
@@ -308,6 +395,26 @@ final class Effects {
 				disc(pen.above(0.25).above(1), 8, light);
 			}
 			case SMOKE -> disc(pen, 9, alpha(color, fade * 0.55));
+			case BUBBLE -> {
+				disc(pen, 12, alpha(color, fade * 0.22));
+				for (int i = 0; i < 12; i++) {
+					double a = i * Math.PI / 6;
+					double b = (i + 1) * Math.PI / 6;
+					pen.above(1).quad(Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b), Math.cos(b) * 0.8, Math.sin(b) * 0.8,
+							Math.cos(a) * 0.8, Math.sin(a) * 0.8, main);
+				}
+				disc(new Pen(pen.surface(), pen.above(1).above(1).at(-0.35, 0.38), right, up, size * 0.2, 1, 0), 6, light);
+			}
+			case BOLT -> {
+				pen.quad(0.35, 1.3, -0.45, -0.05, -0.05, -0.05, 0.15, 0.35, main);
+				pen.quad(-0.35, -1.3, 0.45, 0.05, 0.05, 0.05, -0.15, -0.35, main);
+				pen.quad(-0.45, -0.05, 0.15, 0.35, 0.45, 0.05, -0.15, -0.35, main);
+				pen.above(1).quad(0.22, 0.8, -0.12, 0.05, -0.22, -0.8, 0.12, -0.05, light);
+			}
+			case LEAF -> {
+				pen.quad(0, 1.15, 0.6, 0.15, 0, -0.85, -0.6, 0.15, main);
+				pen.above(1).quad(-0.06, 0.9, 0.06, 0.9, 0.06, -1.25, -0.06, -1.25, light);
+			}
 			case RING -> {
 				for (int i = 0; i < 20; i++) {
 					double a = i * Math.PI / 10;

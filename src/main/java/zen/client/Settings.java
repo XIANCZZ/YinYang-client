@@ -64,6 +64,24 @@ final class Settings {
 		}
 	}
 
+	interface TileDrawer {
+		void draw(DrawContext context, int index, double x, double y, double width, double height);
+	}
+
+	/** Pictures to pick from, a few across. */
+	record Tiles(int count, int across, int tile, IntSupplier selected, IntConsumer choose, TileDrawer drawer)
+			implements Setting {
+		@Override
+		public String label() {
+			return "";
+		}
+
+		@Override
+		public int height() {
+			return (count + across - 1) / across * (tile + 3) - 3;
+		}
+	}
+
 	private Settings() {
 	}
 
@@ -227,9 +245,12 @@ final class Settings {
 				}
 			}));
 		}
-		list.add(new Choice("Background", new String[]{"Same as HUD", "Smoke", "Frost", "Tint", "None"},
-				() -> ZenConfig.boxChoice(box) + 1, index -> {
-			ZenConfig.setBoxGlass(box, index - 1);
+		String[] styles = new String[ZenConfig.STYLE_NAMES.length + 1];
+		styles[0] = "Same as HUD";
+		System.arraycopy(ZenConfig.STYLE_NAMES, 0, styles, 1, ZenConfig.STYLE_NAMES.length);
+		list.add(new Choice("Background", styles,
+				() -> ZenConfig.boxChoice(box) < 0 ? 0 : ZenConfig.styleIndex(ZenConfig.boxChoice(box)) + 1, index -> {
+			ZenConfig.setBoxGlass(box, index == 0 ? -1 : ZenConfig.STYLE_CODES[index - 1]);
 			ZenConfig.save();
 		}));
 		list.add(new Colors("Background colour", ZenConfig::panelColors, () -> ZenConfig.boxColorChoice(box),
@@ -253,37 +274,80 @@ final class Settings {
 		list.add(new Action("Reset this box", "Reset", () -> ZenConfig.resetBox(box)));
 	}
 
-	/** The Settings section. */
-	static List<Setting> general(Runnable move) {
+	/** The Style section: font, backgrounds and colours. */
+	static List<Setting> style() {
 		List<Setting> list = new ArrayList<>();
-		list.add(new Header("Look"));
+		list.add(new Header("Font"));
+		list.add(new Tiles(Ui.FONT_NAMES.length, 5, 30, ZenConfig::font, ZenConfig::setFont,
+				(context, index, x, y, width, height) -> {
+					float scale = Math.min(1.1F, (float) ((width - 6) / Math.max(1.0F, Ui.widthIn(index, "Aa Bb 123", 1.0F))));
+					Ui.drawIn(context, index, "Aa Bb 123", x + width / 2, y + 5, Ui.TEXT, scale);
+					label(context, Ui.FONT_NAMES[index], x, y, width, height);
+				}));
+
+		list.add(new Header("Menu background"));
+		list.add(new Tiles(Styles.BACKGROUNDS.length, 4, 36, Styles::chosenBackground, Styles::chooseBackground,
+				(context, index, x, y, width, height) -> {
+					Styles.swatch(context, index, x + 3, y + 3, width - 6, height - 14);
+					label(context, Styles.BACKGROUNDS[index], x, y, width, height);
+				}));
+		list.add(new Choice("Scene", Scenery.NAMES,
+				() -> ZenConfig.background() == Backdrop.SCENERY ? ZenConfig.scene() : -1, ZenConfig::setScene));
+		list.add(new Action("Your own picture: put it here", "Open",
+				() -> net.minecraft.util.Util.getOperatingSystem().open(Scenery.makeFolder())));
+		list.add(new Colors("Plain colour", () -> ZenConfig.BACKGROUND_COLORS,
+				() -> ZenConfig.background() == 3 ? ZenConfig.backgroundColorIndex() : -1, ZenConfig::setBackgroundColor));
+		list.add(module("YinYang main menu", Feature.MAIN_MENU));
+		list.add(new Choice("Logo", new String[]{"YinYang", "Minecraft"}, ZenConfig::menuLogo, ZenConfig::setMenuLogo));
+
+		list.add(new Header("This menu"));
 		int[] themes = new int[Ui.THEMES.length];
 		for (int i = 0; i < themes.length; i++) themes[i] = Ui.THEMES[i][0];
 		list.add(new Colors("Accent colour", () -> themes, ZenConfig::theme, ZenConfig::setTheme));
-		list.add(new Choice("Font", Ui.FONT_NAMES, ZenConfig::font, ZenConfig::setFont));
+		list.add(new Colors("Menu colour", () -> ZenConfig.MENU_COLORS, ZenConfig::menuColorIndex, ZenConfig::setMenuColor));
+		list.add(slider("Menu solidness", 0.4, 1.0, ZenConfig::menuOpacity, ZenConfig::setMenuOpacity,
+				() -> percent(ZenConfig.menuOpacity())));
 		list.add(module("Rainbow accent", Feature.RAINBOW));
 		list.add(module("Liquid glass", Feature.LIQUID_GLASS));
 		list.add(slider("Corners", 0.0, 2.0, ZenConfig::roundness, ZenConfig::setRoundness,
 				() -> percent(ZenConfig.roundness() / 2)));
 
-		list.add(new Header("Every HUD box"));
-		list.add(new Choice("Background", new String[]{"Smoke", "Frost", "Tint", "None"},
-				() -> ZenConfig.isOn(Feature.HUD_BACKGROUND) ? ZenConfig.glassStyle() : 3, index -> {
-			ZenConfig.set(Feature.HUD_BACKGROUND, index < 3);
-			if (index < 3) ZenConfig.setGlassStyle(index);
+		list.add(new Header("HUD background"));
+		hudBackground(list);
+		return list;
+	}
+
+	private static void label(DrawContext context, String name, double x, double y, double width, double height) {
+		float scale = Math.clamp((float) ((width - 4) / Math.max(1.0F, Ui.width(name, true, 1.0F))), 0.5F, 0.66F);
+		Ui.drawCentered(context, Ui.fit(name, true, scale, width - 3), x + width / 2, y + height - 9, Ui.MUTED, true, scale);
+	}
+
+	/** The panels behind every HUD box. */
+	private static void hudBackground(List<Setting> list) {
+		list.add(new Choice("Style", ZenConfig.STYLE_NAMES,
+				() -> ZenConfig.styleIndex(ZenConfig.isOn(Feature.HUD_BACKGROUND) ? ZenConfig.glassStyle() : 3), index -> {
+			int code = ZenConfig.STYLE_CODES[index];
+			ZenConfig.set(Feature.HUD_BACKGROUND, code != 3);
+			if (code != 3) ZenConfig.setGlassStyle(code);
 			ZenConfig.clearBoxLooks(3);
 		}));
-		list.add(new Colors("Background colour", ZenConfig::panelColors,
-				() -> ZenConfig.glassStyle() == 2 && ZenConfig.isOn(Feature.HUD_BACKGROUND) ? ZenConfig.panelColorIndex() : -1,
+		list.add(new Colors("Colour", ZenConfig::panelColors,
+				() -> ZenConfig.glassStyle() >= 2 && ZenConfig.isOn(Feature.HUD_BACKGROUND) ? ZenConfig.panelColorIndex() : -1,
 				index -> {
 					ZenConfig.setPanelColor(index);
 					ZenConfig.clearBoxLooks(3);
 					ZenConfig.clearBoxLooks(4);
 				}));
-		list.add(slider("Background strength", 0.0, 1.0, ZenConfig::hudOpacity, value -> {
+		list.add(slider("Strength", 0.0, 1.0, ZenConfig::hudOpacity, value -> {
 			ZenConfig.setHudOpacity(value);
 			ZenConfig.clearBoxLooks(1);
 		}, () -> percent(ZenConfig.hudOpacity())));
+	}
+
+	/** The Settings section. */
+	static List<Setting> general(Runnable move) {
+		List<Setting> list = new ArrayList<>();
+		list.add(new Header("HUD"));
 		list.add(slider("Size", 0.6, 1.4, ZenConfig::hudScale, ZenConfig::setHudScale, () -> percent(ZenConfig.hudScale())));
 		list.add(new Choice("Preset", new String[]{"Default", "Minimal", "PvP", "Survival"}, () -> -1, index -> {
 			Presets.apply(index);
@@ -294,18 +358,6 @@ final class Settings {
 			ZenConfig.resetPositions();
 			ZenHud.notice("HUD reset");
 		}));
-
-		list.add(new Header("Main menu"));
-		list.add(module("YinYang main menu", Feature.MAIN_MENU));
-		list.add(new Choice("Background", Backdrop.NAMES, ZenConfig::background, ZenConfig::setBackground));
-		list.add(new Choice("Scene", Scenery.NAMES,
-				() -> ZenConfig.background() == Backdrop.SCENERY ? ZenConfig.scene() : -1, ZenConfig::setScene));
-		list.add(new Toggle("Use my own pictures", ZenConfig::ownPictures, ZenConfig::setOwnPictures));
-		list.add(new Action("My pictures folder", "Open",
-				() -> net.minecraft.util.Util.getOperatingSystem().open(Scenery.makeFolder())));
-		list.add(new Colors("Plain colour", () -> ZenConfig.BACKGROUND_COLORS,
-				() -> ZenConfig.background() == 3 ? ZenConfig.backgroundColorIndex() : -1, ZenConfig::setBackgroundColor));
-		list.add(new Choice("Logo", new String[]{"YinYang", "Minecraft"}, ZenConfig::menuLogo, ZenConfig::setMenuLogo));
 
 		list.add(new Header("Keys"));
 		for (Keys.Own own : Keys.own()) {

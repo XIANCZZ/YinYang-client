@@ -18,13 +18,12 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * The Zen menu, laid out like Velo Client's (MIT, see assets/zen/licenses): a header, a rail of
- * icons, cards in named groups, and a page of settings for each module, reached by right clicking it.
+ * The Zen menu: a header, a row of tabs, cards in named groups, and a page of settings for each
+ * module. The look began from Velo Client's menu (MIT, see assets/zen/licenses).
  */
 public class ZenScreen extends Screen {
 	private static final int GAP = 5;
 	private static final int GROUP_TITLE = 13;
-	private static final int RAIL = 28;
 
 	private static int tab = 0;
 	/** The module whose page is open, or null. */
@@ -39,7 +38,7 @@ public class ZenScreen extends Screen {
 	private int shownTab = -1;
 	private Feature shownPage;
 	private float contentFade;
-	private float indicatorY = -1;
+	private float indicatorX = -1;
 	private float scroll;
 	private float scrollTarget;
 	/** Where the grid was before a module page was opened. */
@@ -63,6 +62,7 @@ public class ZenScreen extends Screen {
 	private int panelWidth;
 	private int panelHeight;
 	private int headerHeight;
+	private int tabHeight;
 	private int contentX;
 	private int contentWidth;
 	private int baseTop;
@@ -122,10 +122,11 @@ public class ZenScreen extends Screen {
 		panelX = (width - panelWidth) / 2;
 		panelY = (height - panelHeight) / 2;
 		headerHeight = compact ? 26 : 31;
-		contentX = panelX + RAIL + 13;
-		baseTop = panelY + headerHeight + 4;
-		listBottom = panelY + panelHeight - (compact ? 13 : 16);
-		cardHeight = compact ? 30 : 36;
+		tabHeight = compact ? 14 : 17;
+		contentX = panelX + 10;
+		baseTop = panelY + headerHeight + tabHeight + 5;
+		listBottom = panelY + panelHeight - (compact ? 12 : 15);
+		cardHeight = compact ? 28 : 34;
 		layoutContent();
 	}
 
@@ -133,8 +134,9 @@ public class ZenScreen extends Screen {
 		return open == null && search.isEmpty() && tab == Menu.COSMETICS;
 	}
 
+	/** A tab that is rows of settings rather than cards. */
 	private boolean general() {
-		return open == null && search.isEmpty() && tab == Menu.SETTINGS;
+		return open == null && search.isEmpty() && (tab == Menu.SETTINGS || tab == Menu.STYLE);
 	}
 
 	private void layoutContent() {
@@ -154,7 +156,8 @@ public class ZenScreen extends Screen {
 		if (search.isEmpty()) return Menu.SECTIONS.get(tab).groups();
 		String wanted = search.toLowerCase(Locale.ROOT);
 		List<Feature> found = new ArrayList<>();
-		for (Menu.Section section : Menu.SECTIONS) {
+		// The first tab holds every module once.
+		for (Menu.Section section : Menu.SECTIONS.subList(0, 1)) {
 			for (Menu.Group group : section.groups()) {
 				for (Feature feature : group.features()) {
 					if ((feature.label + " " + feature.description).toLowerCase(Locale.ROOT).contains(wanted)) found.add(feature);
@@ -168,7 +171,7 @@ public class ZenScreen extends Screen {
 	private List<Entry> items() {
 		List<Entry> items = new ArrayList<>();
 		if (open != null || wardrobe() || general()) return items;
-		int columns = Math.clamp((contentWidth + GAP) / 124, 2, 3);
+		int columns = Math.clamp((contentWidth + GAP) / 136, 2, 3);
 		double cardWidth = (contentWidth - (columns - 1) * GAP) / (double) columns;
 		double y = 0;
 		for (Menu.Group group : groups()) {
@@ -189,7 +192,7 @@ public class ZenScreen extends Screen {
 	private List<Settings.Setting> rows() {
 		if (open != null) return Settings.of(open, this::editHud, this::openWaypoints);
 		if (wardrobe()) return Settings.wardrobe(FittingRoom.shown());
-		if (general()) return Settings.general(this::editHud);
+		if (general()) return tab == Menu.STYLE ? Settings.style() : Settings.general(this::editHud);
 		return List.of();
 	}
 
@@ -273,16 +276,17 @@ public class ZenScreen extends Screen {
 	private void drawPanel(DrawContext context, int mouseX, int mouseY, float seconds, float eased) {
 		int accent = Ui.accent();
 		Ui.glow(context, panelX, panelY, panelWidth, panelHeight, 12, accent, 0.20F);
+		int body = Ui.withAlpha(ZenConfig.MENU_COLORS[ZenConfig.menuColorIndex()], (float) ZenConfig.menuOpacity());
 		if (Glass.ready()) {
-			Ui.liquid(context, panelX, panelY, panelWidth, panelHeight, 11, 0xEC0D0D0D);
+			Ui.liquid(context, panelX, panelY, panelWidth, panelHeight, 11, body);
 		} else {
 			Ui.shadow(context, panelX, panelY, panelWidth, panelHeight, 11, 6, 0.45F);
-			Ui.rrect(context, panelX, panelY, panelWidth, panelHeight, 11, 0xF6141414, 0xF60C0C0C);
+			Ui.rrect(context, panelX, panelY, panelWidth, panelHeight, 11, body);
 		}
 		Ui.ring(context, panelX, panelY, panelWidth, panelHeight, 11, 1, 0x2BFFFFFF);
 		Ui.rrect(context, panelX + 1, panelY + headerHeight, panelWidth - 2, 0.5, 0, 0x22FFFFFF);
 
-		drawRail(context, mouseX, mouseY, seconds);
+		drawTabs(context, mouseX, mouseY, seconds);
 		drawHeader(context, mouseX, mouseY, seconds);
 
 		float fade = contentFade * contentFade * (3 - 2 * contentFade);
@@ -305,7 +309,6 @@ public class ZenScreen extends Screen {
 		drawScrollBar(context);
 		if (previewWidth > 0) drawPreview(context);
 		drawFooter(context);
-		drawTooltip(context, mouseX, mouseY);
 	}
 
 	private void drawScrollBar(DrawContext context) {
@@ -334,78 +337,43 @@ public class ZenScreen extends Screen {
 		Ui.drawCentered(context, hint, x + previewWidth / 2.0, listBottom - 9, Ui.FAINT, false, 0.65F);
 	}
 
-	// ------------------------------------------------------------ rail
+	// ------------------------------------------------------------ tabs
 
-	/** One icon of the rail: a section, or a way to another screen. */
-	private record RailItem(String icon, String label, int section, Runnable action, int y, int size) {
+	private double tabX(int index) {
+		return panelX + 8 + index * tabWidth();
 	}
 
-	/** Sections at the top; the HUD editor, waypoints and settings at the bottom. */
-	private List<RailItem> rail() {
-		int top = panelY + headerHeight + 4;
-		int bottom = panelY + panelHeight - 6;
-		int below = client.world == null ? 1 : 3;
-		int count = Menu.SETTINGS + below;
-		int size = Math.clamp((bottom - top - 8) / count - 1, 11, 22);
-		int pitch = size + Math.min(3, Math.max(1, (bottom - top - 8 - count * size) / count));
+	private double tabWidth() {
+		return (panelWidth - 16) / (double) Menu.SECTIONS.size();
+	}
 
-		List<RailItem> items = new ArrayList<>();
-		for (int i = 0; i < Menu.SETTINGS; i++) {
-			Menu.Section section = Menu.SECTIONS.get(i);
-			items.add(new RailItem(section.icon(), section.label(), i, null, top + 3 + i * pitch, size));
+	private int tabTop() {
+		return panelY + headerHeight + 2;
+	}
+
+	private int tabAt(double mouseX, double mouseY) {
+		for (int i = 0; i < Menu.SECTIONS.size(); i++) {
+			if (Ui.inside(mouseX, mouseY, tabX(i), tabTop(), tabWidth(), tabHeight)) return i;
 		}
-		int y = bottom - 3 - below * pitch + (pitch - size);
-		if (client.world != null) {
-			items.add(new RailItem("hud_layout", "Edit HUD", -1, this::editHud, y, size));
-			items.add(new RailItem("waypoints", "Waypoints", -1, this::openWaypoints, y + pitch, size));
+		return -1;
+	}
+
+	private void drawTabs(DrawContext context, int mouseX, int mouseY, float seconds) {
+		Ui.rrect(context, panelX + 7, tabTop(), panelWidth - 14, tabHeight, tabHeight / 2.0, 0x66000000);
+		int under = tabAt(mouseX, mouseY);
+		float shown = (float) tabX(tab);
+		indicatorX = indicatorX < 0 ? shown : Ui.approach(indicatorX, shown, seconds, 18);
+		Ui.rrect(context, indicatorX, tabTop() + 1, tabWidth(), tabHeight - 2, (tabHeight - 2) / 2.0, Ui.accent(), Ui.accentDeep());
+		float scale = 0.74F;
+		for (Menu.Section section : Menu.SECTIONS) {
+			scale = Math.min(scale, (float) ((tabWidth() - 3) / Math.max(1.0F, Ui.width(section.label(), true, 1.0F))));
 		}
-		Menu.Section settings = Menu.SECTIONS.get(Menu.SETTINGS);
-		items.add(new RailItem(settings.icon(), settings.label(), Menu.SETTINGS, null, bottom - 3 - size, size));
-		return items;
-	}
-
-	private int railX() {
-		return panelX + 6;
-	}
-
-	private RailItem railAt(double mouseX, double mouseY) {
-		for (RailItem item : rail()) {
-			if (Ui.inside(mouseX, mouseY, railX(), item.y(), RAIL, item.size())) return item;
+		for (int i = 0; i < Menu.SECTIONS.size(); i++) {
+			String label = Menu.SECTIONS.get(i).label();
+			float h = hover("tab" + label, under == i, seconds);
+			Ui.drawCentered(context, label, tabX(i) + tabWidth() / 2, tabTop() + (tabHeight - 9 * scale) / 2.0 + 0.4,
+					i == tab ? 0xFF101010 : Ui.mix(0xFFA8A8A8, 0xFFFFFFFF, h), true, scale);
 		}
-		return null;
-	}
-
-	private void drawRail(DrawContext context, int mouseX, int mouseY, float seconds) {
-		int top = panelY + headerHeight + 4;
-		Ui.rrect(context, railX(), top, RAIL, panelY + panelHeight - 6 - top, 9, 0x8C050505);
-
-		RailItem under = railAt(mouseX, mouseY);
-		for (RailItem item : rail()) {
-			int x = railX() + (RAIL - item.size()) / 2;
-			boolean selected = item.section() == tab;
-			float h = hover("rail" + item.label(), under != null && under.label().equals(item.label()), seconds);
-			if (selected) {
-				indicatorY = indicatorY < 0 ? item.y() : Ui.approach(indicatorY, item.y(), seconds, 18);
-				Ui.rrect(context, x, indicatorY, item.size(), item.size(), 6, Ui.accent(), Ui.accentDeep());
-			} else if (h > 0.01F) {
-				Ui.rrect(context, x, item.y(), item.size(), item.size(), 6, Ui.withAlpha(0xFFFFFF, 0.12F * h));
-			}
-			double glyph = Math.round(item.size() * 0.64);
-			Glyphs.draw(context, item.icon(), x + (item.size() - glyph) / 2.0, item.y() + (item.size() - glyph) / 2.0, glyph,
-					selected ? 0xFF101010 : Ui.mix(0xFF989898, 0xFFFFFFFF, h));
-		}
-	}
-
-	/** The name of the icon under the pointer, beside it. */
-	private void drawTooltip(DrawContext context, int mouseX, int mouseY) {
-		RailItem item = railAt(mouseX, mouseY);
-		if (item == null) return;
-		double wide = Ui.width(item.label(), true, 0.76F) + 14;
-		double x = railX() + RAIL + 4;
-		double y = item.y() + item.size() / 2.0 - 8;
-		Ui.rrect(context, x, y, wide, 16, 6, 0xFA141414);
-		Ui.ring(context, x, y, wide, 16, 6, 1, Ui.withAlpha(Ui.accent(), 0.55F));
-		Ui.draw(context, item.label(), x + 7, y + 4.5, Ui.TEXT, true, 0.76F);
 	}
 
 	private void icon(DrawContext context, Item item, double centerX, double centerY, float scale) {
@@ -447,6 +415,14 @@ public class ZenScreen extends Screen {
 		return closeX() - 28;
 	}
 
+	private int editWidth() {
+		return client.world == null ? 0 : 50;
+	}
+
+	private int editX() {
+		return searchX() - editWidth() - 5;
+	}
+
 	private void drawHeader(DrawContext context, int mouseX, int mouseY, float seconds) {
 		float h = hover("close", Ui.inside(mouseX, mouseY, closeX(), closeY(), 16, 16), seconds);
 		Ui.rrect(context, closeX(), closeY(), 16, 16, 5, Ui.mix(0x14FFFFFF, 0xB0FF5566, h));
@@ -479,13 +455,17 @@ public class ZenScreen extends Screen {
 		x += Ui.width("YINYANG", true, 1.05F) + 8;
 
 		Menu.Section section = Menu.SECTIONS.get(tab);
-		String title = search.isEmpty() ? section.label() : "Search";
-		Ui.draw(context, title, x, textY + 0.8, Ui.accent(), true, 0.85F);
-		x += Ui.width(title, true, 0.85F) + 7;
 		long running = section.groups().stream().flatMap(group -> group.features().stream()).filter(ZenConfig::isOn).count();
-		String about = !search.isEmpty() ? "Every section" : section.groups().isEmpty() ? section.about() : running + " on";
-		double room = searchX() - x - 6;
+		String about = !search.isEmpty() ? "Searching every tab" : section.groups().isEmpty() ? section.about() : running + " on";
+		double room = (client.world == null ? searchX() : editX()) - x - 6;
 		if (room > 24) Ui.draw(context, Ui.fit(about, false, 0.7F, room), x, textY + 2, Ui.FAINT, false, 0.7F);
+
+		if (client.world != null) {
+			float over = hover("edit", Ui.inside(mouseX, mouseY, editX(), closeY(), editWidth(), 16), seconds);
+			Ui.rrect(context, editX(), closeY(), editWidth(), 16, 6, Ui.mix(0x1AFFFFFF, 0x38FFFFFF, over));
+			Ui.ring(context, editX(), closeY(), editWidth(), 16, 6, 1, Ui.withAlpha(Ui.accent(), 0.6F));
+			Ui.drawCentered(context, "Edit HUD", editX() + editWidth() / 2.0, closeY() + 4.6, Ui.TEXT, true, 0.74F);
+		}
 
 		int sx = searchX();
 		int sw = searchWidth();
@@ -502,7 +482,7 @@ public class ZenScreen extends Screen {
 		String hint = listening != null ? "Press a key. Esc clears it."
 				: open != null ? "Esc goes back"
 				: wardrobe() || general() ? "Scroll for more"
-				: "Click: on / off   \u2022   Right click: settings";
+				: "Click a card: on / off   \u2022   \u2022\u2022\u2022 or right click: settings";
 		Ui.draw(context, Ui.fit(hint, false, 0.65F, panelX + panelWidth - 10 - contentX), contentX, y, Ui.FAINT, false, 0.65F);
 	}
 
@@ -539,25 +519,26 @@ public class ZenScreen extends Screen {
 			icon(context, Icons.of(feature), x + 5 + tile / 2, tileY + tile / 2, compact ? 0.85F : 1.0F);
 
 			double textX = x + tile + 10;
-			double room = w - tile - 10 - 24;
+			double room = w - tile - 10 - 39;
 			float scale = Math.clamp((float) (room / Math.max(1.0F, Ui.width(feature.label, true, 1.0F))), 0.64F, 0.8F);
 			Ui.draw(context, Ui.fit(feature.label, true, scale, room), textX, y + cardHeight / 2.0 - (compact ? 8 : 9),
 					Ui.mix(0xFFB6B6B6, 0xFFFFFFFF, on), true, scale);
 			String key = Keys.label(feature);
-			String below = (ZenConfig.isOn(feature) ? "ON" : "OFF") + (key != null ? "  \u00B7  " + key : "");
-			Ui.draw(context, Ui.fit(below, true, 0.55F, room), textX, y + cardHeight / 2.0 + (compact ? 2.5 : 3),
-					Ui.mix(0xFF696969, accent, on), true, 0.55F);
+			String below = key != null ? "Key " + key : feature.description;
+			Ui.draw(context, Ui.fit(below, false, 0.56F, room), textX, y + cardHeight / 2.0 + (compact ? 2 : 2.5),
+					Ui.mix(0xFF6C6C6C, 0xFF9A9A9A, on), false, 0.56F);
 
 			// Three dots open the settings, and the switch says plainly whether it is on.
 			boolean onDots = over && overDots(mouseX, mouseY, x, y, w);
-			int dots = onDots ? Ui.TEXT : Ui.withAlpha(0xFFFFFF, 0.25F + 0.35F * h);
-			for (int i = 0; i < 3; i++) Ui.rrect(context, x + w - 15 + i * 3.4, y + (compact ? 5 : 6.5), 2, 2, 1, dots);
-			Ui.toggle(context, x + w - 22, y + cardHeight - (compact ? 13 : 16), 17, 9.5, on, accent, Ui.accentDeep());
+			if (onDots) Ui.rrect(context, x + w - 37, y + cardHeight / 2.0 - 6, 12, 12, 4, 0x28FFFFFF);
+			int dots = onDots ? Ui.TEXT : Ui.withAlpha(0xFFFFFF, 0.30F + 0.35F * h);
+			for (int i = 0; i < 3; i++) Ui.rrect(context, x + w - 35 + i * 3.3, y + cardHeight / 2.0 - 1, 2, 2, 1, dots);
+			Ui.toggle(context, x + w - 22, y + cardHeight / 2.0 - 5, 17, 10, on, accent, Ui.accentDeep());
 		}
 	}
 
 	private static boolean overDots(double mouseX, double mouseY, double x, double y, double width) {
-		return Ui.inside(mouseX, mouseY, x + width - 22, y, 22, 14);
+		return Ui.inside(mouseX, mouseY, x + width - 39, y, 16, 34);
 	}
 
 	private Entry cardAt(double mouseX, double mouseY) {
@@ -596,13 +577,13 @@ public class ZenScreen extends Screen {
 			close();
 			return true;
 		}
-		RailItem picked = railAt(mouseX, mouseY);
-		if (picked != null) {
-			if (picked.action() != null) {
-				picked.action().run();
-				return true;
-			}
-			tab = picked.section();
+		if (open == null && client.world != null && Ui.inside(mouseX, mouseY, editX(), closeY(), editWidth(), 16)) {
+			editHud();
+			return true;
+		}
+		int picked = tabAt(mouseX, mouseY);
+		if (picked >= 0) {
+			tab = picked;
 			open = null;
 			search = "";
 			searching = false;
@@ -714,7 +695,7 @@ public class ZenScreen extends Screen {
 
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-		if (maxScroll() > 0 && mouseX >= contentX - 8) {
+		if (maxScroll() > 0) {
 			scrollTarget = Math.clamp(scrollTarget - (float) verticalAmount * 28.0F, 0.0F, maxScroll());
 			return true;
 		}

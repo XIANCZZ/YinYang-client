@@ -106,20 +106,23 @@ public final class SkinPreview {
 		List<Piece> body = new ArrayList<>();
 		List<Piece> top = new ArrayList<>();
 		Cosmetics.Frame frame = new Cosmetics.Frame(Vec3d.ZERO, 0, 0, 0);
-		Cosmetics.Surface back = flat(context, view, behind);
+		Cosmetics.Surface back = Cosmetics.lit(flat(context, view, behind));
 		double speed = mode == Mode.TRAIL ? 4.5 : 0;
-		if (ZenConfig.isOn(Feature.CAPE)) Cosmetics.cape(back, frame, ZenConfig.capeStyle(), false, 0.16, speed, time, true, speed * time);
+		if (ZenConfig.isOn(Feature.CAPE)) {
+			Cosmetics.cape(cloth(context, view, behind, CapeArt.worn(ZenConfig.capeStyle())), frame, false, 0.16, speed, time,
+					true, speed * time);
+		}
 		if (ZenConfig.isOn(Feature.WINGS)) Cosmetics.wings(back, frame, ZenConfig.wingStyle(), speed, time);
 		if (ZenConfig.isOn(Feature.HAT)) {
 			int style = ZenConfig.hatStyle();
 			// Hats beside the head sort against it; the rest always sit on top.
-			Cosmetics.hat(flat(context, view, Cosmetics.hatBesideHead(style) ? body : top), frame, style);
+			Cosmetics.hat(Cosmetics.lit(flat(context, view, Cosmetics.hatBesideHead(style) ? body : top)), frame, style);
 		}
 		if (ZenConfig.isOn(Feature.HALO)) {
 			Cosmetics.halo(flat(context, view, top), frame, ZenConfig.haloStyle(), Cosmetics.haloHeight());
 		}
-		if (ZenConfig.isOn(Feature.FACE) && view.cos() > -0.2) Cosmetics.face(flat(context, view, body), frame, ZenConfig.faceStyle());
-		if (ZenConfig.isOn(Feature.PET)) Cosmetics.pet(flat(context, view, top), frame, ZenConfig.petStyle());
+		if (ZenConfig.isOn(Feature.FACE) && view.cos() > -0.2) Cosmetics.face(Cosmetics.lit(flat(context, view, body)), frame, ZenConfig.faceStyle());
+		if (ZenConfig.isOn(Feature.PET)) Cosmetics.pet(Cosmetics.lit(flat(context, view, top)), frame, ZenConfig.petStyle());
 		if (ZenConfig.isOn(Feature.AURA)) {
 			Effects.aura(flat(context, view, top), Vec3d.ZERO, new Vec3d(view.cos(), 0, view.sin()), time, ZenConfig.auraStyle(), 1.0);
 		}
@@ -204,8 +207,43 @@ public final class SkinPreview {
 		View view = new View(plain.cos(), plain.sin(), plain.tilt(),
 				x + width / 2 - (bounds[0] + bounds[2]) / 2 * scale, y + height / 2 - (bounds[1] + bounds[3]) / 2 * scale, scale);
 		List<Piece> pieces = new ArrayList<>();
-		shape.accept(flat(context, view, pieces));
+		shape.accept(Cosmetics.lit(flat(context, view, pieces)));
 		paint(pieces);
+	}
+
+	/** Lays each piece of a cape's picture onto its place on the cloth. */
+	private static Cosmetics.CapeMesh cloth(DrawContext context, View view, List<Piece> pieces, Identifier texture) {
+		// Every piece takes a 16 by 16 part of the picture.
+		int sheetWidth = Cosmetics.CAPE_COLS * 16;
+		int sheetHeight = Cosmetics.CAPE_ROWS * 16;
+		return (a, b, c, d, u0, v0, u1, v1, shade) -> {
+			double depth = (view.depth(a) + view.depth(b) + view.depth(c) + view.depth(d)) / 4;
+			float x = view.x(a);
+			float y = view.y(a);
+			// A hair over size, so no seams show between neighbours.
+			float acrossX = (view.x(b) - x) * 1.06F;
+			float acrossY = (view.y(b) - y) * 1.06F;
+			float downX = (view.x(d) - x) * 1.06F;
+			float downY = (view.y(d) - y) * 1.06F;
+			float turn = acrossX * downY - acrossY * downX;
+			if (Math.abs(turn) < 0.01F) return;
+			pieces.add(new Piece(depth, () -> {
+				Matrix3x2fStack matrices = context.getMatrices();
+				matrices.pushMatrix();
+				if (turn > 0) {
+					matrices.mul(new Matrix3x2f(acrossX / 16, acrossY / 16, downX / 16, downY / 16, x, y));
+					context.drawTexture(RenderPipelines.GUI_TEXTURED, texture, 0, 0, u0 * sheetWidth, v0 * sheetHeight, 16, 16,
+							sheetWidth, sheetHeight, Ui.fade(shade));
+				} else {
+					// Seen from the other side: the game skips backward shapes, so start from the far corner.
+					matrices.mul(new Matrix3x2f(-acrossX / 16, -acrossY / 16, downX / 16, downY / 16, x + acrossX, y + acrossY));
+					// The part of the picture runs backwards to match.
+					context.drawTexture(RenderPipelines.GUI_TEXTURED, texture, 0, 0, u1 * sheetWidth, v0 * sheetHeight, 16, 16,
+							-16, 16, sheetWidth, sheetHeight, Ui.fade(shade));
+				}
+				matrices.popMatrix();
+			}));
+		};
 	}
 
 	private static Cosmetics.Surface flat(DrawContext context, View view, List<Piece> pieces) {

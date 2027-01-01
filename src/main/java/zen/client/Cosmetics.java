@@ -17,23 +17,31 @@ import java.util.function.IntUnaryOperator;
 /** Capes, wings, halos, hats, faces and pets for your own player. Nobody else sees them. */
 public final class Cosmetics {
 	// New designs go on the end, so saved choices keep their meaning.
-	static final String[] CAPES = {"Aurora", "Ember", "Royal", "Accent", "Galaxy", "Sakura", "Ocean", "Bolt", "Heart", "Checker", "YinYang", "Yours"};
-	static final String[] WINGS = {"Angel", "Shadow", "Accent", "Demon", "Butterfly", "Fairy", "Fire", "Crystal"};
-	static final String[] HATS = {"Top hat", "Crown", "Party", "Wizard", "Cat ears", "Horns", "Winter", "Headset", "Flowers"};
+	static final String[] CAPES = {"Aurora", "Ember", "Royal", "Accent", "Galaxy", "Sakura", "Ocean", "Bolt", "Heart", "Checker", "YinYang", "Yours",
+			"Ender", "Matrix", "Sunset", "Lava"};
+	/** The place of your own cape.png in the list. */
+	static final int YOURS = 11;
+	static final String[] WINGS = {"Angel", "Shadow", "Accent", "Demon", "Butterfly", "Fairy", "Fire", "Crystal",
+			"Ender dragon", "Ice dragon", "Mecha"};
+	static final String[] HATS = {"Top hat", "Crown", "Party", "Wizard", "Cat ears", "Horns", "Winter", "Headset", "Flowers",
+			"Santa", "Cowboy", "Graduate", "Viking", "Mushroom", "Bunny ears", "Straw hat", "Ender crown", "Antlers"};
 	static final String[] HALOS = {"Gold", "Ice", "Rose", "Rainbow", "Accent"};
-	static final String[] TRAILS = {"Sparkle", "Flame", "Hearts", "Notes", "Snow", "Cherry", "Soul", "Portal"};
-	static final String[] HITS = {"Crit", "Magic", "Hearts", "Flame", "Soul", "Notes", "Smoke"};
+	static final String[] TRAILS = {"Sparkle", "Flame", "Hearts", "Notes", "Snow", "Cherry", "Soul", "Portal",
+			"Stars", "Bubbles", "Lightning", "Leaves", "Ender", "Yin Yang"};
+	static final String[] HITS = {"Crit", "Magic", "Hearts", "Flame", "Soul", "Notes", "Smoke",
+			"Stars", "Bubbles", "Lightning", "Petals", "Ender", "Shockwave"};
 
 	static final String[] FACES = {"Shades", "Specs", "3D glasses", "Visor", "Ninja", "Fox mask", "Clown nose"};
 	static final String[] PETS = {"Slime", "Ghost", "Bee", "Cat", "Dragon", "Orb"};
 
-	static final String[] AURAS = {"Sparkle", "Flame", "Hearts", "Snow", "Soul", "Cherry"};
+	static final String[] AURAS = {"Sparkle", "Flame", "Hearts", "Snow", "Soul", "Cherry",
+			"Ender", "Stars", "Lightning", "Rings", "Leaves", "Yin Yang", "Notes"};
 
-	/** A cape is painted as this many squares across and down. */
-	static final int CAPE_COLS = 16;
-	static final int CAPE_ROWS = 24;
+	/** The cloth is drawn as this many pieces across and down, each with its part of the picture. */
+	static final int CAPE_COLS = 12;
+	static final int CAPE_ROWS = 20;
 
-	private static final int SIDES = 16;
+	private static final int SIDES = 32;
 	private static Surface surface;
 
 	/** Takes the flat pieces that cosmetics are made of. */
@@ -41,7 +49,32 @@ public final class Cosmetics {
 		void quad(Vec3d a, Vec3d b, Vec3d c, Vec3d d, int color);
 	}
 
+	/** Takes the cloth of a cape: a piece and which part of the cape's picture covers it. */
+	interface CapeMesh {
+		void cell(Vec3d a, Vec3d b, Vec3d c, Vec3d d, float u0, float v0, float u1, float v1, int shade);
+	}
+
 	private Cosmetics() {
+	}
+
+	/** Darker or lighter by the way a piece faces, as if lit from above and a little in front. */
+	static int shade(Vec3d a, Vec3d b, Vec3d c, Vec3d d, int color) {
+		Vec3d normal = c.subtract(a).crossProduct(d.subtract(b));
+		double length = normal.length();
+		if (length < 1.0e-9) return color;
+		double facing = Math.abs(normal.x * 0.33 + normal.y * 0.86 + normal.z * 0.39) / length;
+		int dim = Ui.mix(color, 0xFF000000, (float) (0.28 * (1 - Math.min(1.0, facing))));
+		return color & 0xFF000000 | dim & 0xFFFFFF;
+	}
+
+	/** A surface that shades every piece before passing it on. */
+	static Surface lit(Surface to) {
+		return (a, b, c, d, color) -> to.quad(a, b, c, d, shade(a, b, c, d, color));
+	}
+
+	/** Wings made of light stay bright in the dark. */
+	static boolean wingGlows(int style) {
+		return style == 5 || style == 6 || style == 7;
 	}
 
 	static boolean anyWorn() {
@@ -62,7 +95,10 @@ public final class Cosmetics {
 		}
 	}
 
-	/** Called while the game collects debug shapes, inside the drawing scope. */
+	/**
+	 * Called while the game collects debug shapes, inside the drawing scope. This draws what floats
+	 * free of your body; what you wear is part of the player model, in {@link CosmeticsLayer}.
+	 */
 	static void render(MinecraftClient client, float tickProgress) {
 		Surface world = (a, b, c, d, color) -> {
 			// Both windings, so it shows from either side.
@@ -73,32 +109,11 @@ public final class Cosmetics {
 		Effects.render(world, client.gameRenderer.getCamera().getYaw(), client.gameRenderer.getCamera().getPitch());
 
 		ClientPlayerEntity player = client.player;
-		if (player == null || !anyWorn() || player.isInvisible() || player.isSpectator()
+		if (player == null || !ZenConfig.isOn(Feature.AURA) || player.isInvisible() || player.isSpectator()
 				|| client.options.getPerspective().isFirstPerson()) return;
-		EntityPose pose = player.getPose();
-		if (pose != EntityPose.STANDING && pose != EntityPose.CROUCHING) return;
-
-		double drop = pose == EntityPose.CROUCHING ? 0.22 : 0.0;
-		Vec3d feet = player.getLerpedPos(tickProgress);
-		double bodyYaw = Math.toRadians(MathHelper.lerpAngleDegrees(tickProgress, player.lastBodyYaw, player.bodyYaw));
-		double headYaw = Math.toRadians(MathHelper.lerpAngleDegrees(tickProgress, player.lastHeadYaw, player.headYaw));
-		Frame body = new Frame(feet.add(0, -drop, 0), bodyYaw, 0, 0);
-		Frame head = new Frame(feet.add(0, -drop, 0), headYaw, Math.toRadians(player.getPitch(tickProgress)), 1.42);
-
-		boolean elytra = player.getEquippedStack(EquipmentSlot.CHEST).isOf(Items.ELYTRA);
-		double back = player.getEquippedStack(EquipmentSlot.CHEST).isEmpty() ? 0.16 : 0.22;
-		if (!elytra) {
-			if (ZenConfig.isOn(Feature.CAPE)) cape(world, body, ZenConfig.capeStyle(), drop > 0, back, ZenClient.speed, now(), false, 0);
-			if (ZenConfig.isOn(Feature.WINGS)) wings(world, body, ZenConfig.wingStyle(), ZenClient.speed, now());
-		}
-		if (ZenConfig.isOn(Feature.HAT)) hat(world, head, ZenConfig.hatStyle());
-		if (ZenConfig.isOn(Feature.HALO)) halo(world, head, ZenConfig.haloStyle(), haloHeight());
-		if (ZenConfig.isOn(Feature.FACE)) face(world, head, ZenConfig.faceStyle());
-		if (ZenConfig.isOn(Feature.PET)) pet(world, body, ZenConfig.petStyle());
-		if (ZenConfig.isOn(Feature.AURA)) {
-			double yaw = Math.toRadians(client.gameRenderer.getCamera().getYaw());
-			Effects.aura(world, body.feet(), new Vec3d(-Math.cos(yaw), 0, -Math.sin(yaw)), now(), ZenConfig.auraStyle(), 1.0);
-		}
+		double yaw = Math.toRadians(client.gameRenderer.getCamera().getYaw());
+		Effects.aura(world, player.getLerpedPos(tickProgress), new Vec3d(-Math.cos(yaw), 0, -Math.sin(yaw)), now(),
+				ZenConfig.auraStyle(), 1.0);
 	}
 
 	private static void quad(Vec3d a, Vec3d b, Vec3d c, Vec3d d, int color) {
@@ -112,12 +127,15 @@ public final class Cosmetics {
 
 	// ------------------------------------------------------------ capes
 
-	/** The colour of one square of a cape, counted from your left shoulder downward, at a moment. */
-	static int capeColor(int style, int col, int row, double time) {
-		if (style >= CAPES.length - 1) return CustomCape.color(col, row);
-		double u = (col + 0.5) / CAPE_COLS;
-		double v = (row + 0.5) / CAPE_ROWS;
-		boolean edge = col == 0 || col == CAPE_COLS - 1 || row == CAPE_ROWS - 1;
+	/**
+	 * The colour of one dot of a cape's picture, {@code cols} by {@code rows} in size, counted from
+	 * your left shoulder downward, at a moment.
+	 */
+	static int capeColor(int style, int col, int row, int cols, int rows, double time) {
+		double u = (col + 0.5) / cols;
+		double v = (row + 0.5) / rows;
+		if (style == YOURS) return CustomCape.color(u, v);
+		boolean edge = u < 0.04 || u > 0.96 || v > 0.978;
 		// The cape is about twice as tall as it is wide; this keeps shapes from stretching.
 		double x = u - 0.5;
 		double y = (v - 0.5) * 1.98;
@@ -129,37 +147,38 @@ public final class Cosmetics {
 				yield Ui.mix(Ui.mix(0xFF0A2038, 0xFF1C1150, down), light, (float) (band * band));
 			}
 			case 1 -> {
-				double flame = Math.clamp((v - 0.45) * 1.9 + (noise(u * 4, v * 7 + time * 2.4) - 0.5) * 1.6, 0.0, 1.0);
-				int ember = flame < 0.4 ? Ui.mix(0xFF17080A, 0xFF8A1418, (float) (flame / 0.4))
+				double flame = Math.clamp((v - 0.45) * 1.9 + (noise(u * 4, v * 7 + time * 2.4) - 0.5) * 1.3
+						+ (noise(u * 11, v * 17 + time * 4) - 0.5) * 0.5, 0.0, 1.0);
+				yield flame < 0.4 ? Ui.mix(0xFF17080A, 0xFF8A1418, (float) (flame / 0.4))
 						: flame < 0.75 ? Ui.mix(0xFF8A1418, 0xFFF0661A, (float) ((flame - 0.4) / 0.35))
 						: Ui.mix(0xFFF0661A, 0xFFFFD85A, (float) ((flame - 0.75) / 0.25));
-				yield ember;
 			}
 			case 2 -> {
-				boolean gold = edge || col == 1 && row % 2 == 0 || col == CAPE_COLS - 2 && row % 2 == 0 || row >= CAPE_ROWS - 3;
-				float emblem = cover(u, v, (ex, ey) -> {
+				boolean dash = (int) (v * 30) % 2 == 0;
+				boolean gold = u < 0.06 || u > 0.94 || v > 0.89 && v < 0.93 || v > 0.955
+						|| (Math.abs(u - 0.13) < 0.018 || Math.abs(u - 0.87) < 0.018) && dash && v < 0.86;
+				float emblem = cover(u, v, cols, rows, (ex, ey) -> {
 					double d = Math.abs(ex) / 0.24 + Math.abs(ey + 0.18) / 0.34;
-					return d < 1 && (d > 0.62 || d < 0.32);
+					return d < 1 && (d > 0.70 || d < 0.40 && d > 0.22 || d < 0.08);
 				});
 				int cloth = Ui.mix(Ui.mix(0xFF26357C, 0xFF0C1032, down), 0xFFF4C542, emblem);
 				yield shine(gold ? 0xFFF4C542 : cloth, u, v, time);
 			}
 			case 3 -> shine(Ui.mix(Ui.accent(), Ui.accentDeep(), down), u, v, time);
 			case 4 -> {
-				double cloud = noise(u * 3 + time * 0.12, v * 5 - time * 0.08);
+				double cloud = noise(u * 3 + time * 0.12, v * 5 - time * 0.08) * 0.75 + noise(u * 9, v * 17) * 0.25;
 				int sky = Ui.mix(Ui.mix(0xFF0B0826, 0xFF2C1260, down), 0xFFB0408A, (float) Math.clamp((cloud - 0.5) * 2.2, 0.0, 1.0));
-				double star = noise(col * 7.31, row * 5.17);
-				yield star > 0.80 ? Ui.mix(sky, 0xFFFFFFFF, (float) (0.5 + 0.5 * Math.sin(time * 3 + star * 90))) : sky;
+				yield stars(sky, u, v, time, 0.80);
 			}
 			case 5 -> {
 				int cloth = Ui.mix(0xFFFFB7D2, 0xFFA83E78, down);
-				float petals = cover(u, v, (ex, ey) -> {
-					for (int i = 0; i < 6; i++) {
+				float petals = cover(u, v, cols, rows, (ex, ey) -> {
+					for (int i = 0; i < 9; i++) {
 						double px = ((i * 0.37 + 0.13) % 1.0) - 0.5 + 0.07 * Math.sin(time * 1.3 + i * 2);
 						double py = ((i * 0.61 + time * (0.09 + i * 0.008)) % 1.2 - 0.1 - 0.5) * 1.98;
 						double dx = ex - px;
 						double dy = ey - py;
-						if (dx * dx * 1.6 + dy * dy + dx * dy < 0.0055) return true;
+						if (dx * dx * 1.6 + dy * dy + dx * dy < 0.0032) return true;
 					}
 					return false;
 				});
@@ -170,31 +189,69 @@ public final class Cosmetics {
 				for (int i = 1; i <= 4; i++) {
 					double crest = i * 0.21 + 0.03 * Math.sin(u * 9 + time * 2.2 + i * 1.7);
 					double gap = v - crest;
-					if (Math.abs(gap) < 0.022) water = 0xFFE8FBFF;
-					else if (gap > 0 && gap < 0.09) water = Ui.mix(water, 0xFF0A2460, 0.35F);
+					if (Math.abs(gap) < 0.012) water = 0xFFE8FBFF;
+					else if (gap > 0 && gap < 0.09) water = Ui.mix(water, 0xFF0A2460, (float) (0.55 * (1 - gap / 0.09)));
 				}
 				yield water;
 			}
 			case 7 -> {
-				float bolt = cover(u, v, (ex, ey) -> inside(ex, ey, BOLT_SHAPE));
+				float bolt = cover(u, v, cols, rows, (ex, ey) -> inside(ex, ey, BOLT_SHAPE));
 				double strike = Math.pow(Math.max(0, Math.sin(time * 2.3)), 12);
 				int sky = Ui.mix(Ui.mix(0xFF23263A, 0xFF0E0F18, down), 0xFF5A6298, (float) (strike * 0.7));
 				yield Ui.mix(sky, Ui.mix(0xFFFFD83D, 0xFFFFFFFF, (float) strike), bolt);
 			}
 			case 8 -> {
 				double beat = 1 + 0.10 * Math.pow(Math.max(0, Math.sin(time * 4.2)), 4);
-				float heart = cover(u, v, (ex, ey) -> {
-					double hx = ex / (0.30 * beat);
-					double hy = -(ey + 0.1) / (0.32 * beat);
-					double base = hx * hx + hy * hy - 1;
-					return base * base * base - hx * hx * hy * hy * hy < 0;
-				});
+				float heart = cover(u, v, cols, rows, (ex, ey) -> heart(ex / (0.30 * beat), -(ey + 0.1) / (0.32 * beat)));
 				yield Ui.mix(Ui.mix(0xFF3A0C16, 0xFF18050A, down), Ui.mix(0xFFFF4D6D, 0xFFC0143C, down), heart);
 			}
-			case 9 -> shine((col / 4 + row / 4) % 2 == 0 ? Ui.accent() : 0xFF14161F, u, v, time);
+			case 9 -> shine(((int) (u * 4) + (int) (v * 8)) % 2 == 0 ? Ui.accent() : 0xFF14161F, u, v, time);
+			case 12 -> {
+				// Ender: purple motes rising over the dark, and two eyes that open and close.
+				double mist = noise(u * 4, v * 8 + time * 0.5);
+				int night = Ui.mix(0xFF0B0710, 0xFF2A0F45, (float) Math.clamp((mist - 0.45) * 2.0, 0.0, 1.0));
+				night = stars(night, u, (v + time * 0.04) % 1.0, time, 0.90);
+				double blink = Math.sin(time * 0.7) > 0.96 ? 0.2 : 1.0;
+				float eyes = cover(u, v, cols, rows, (ex, ey) -> Math.abs(Math.abs(ex) - 0.17) < 0.11
+						&& Math.abs(ey + 0.28 + (Math.abs(ex) - 0.17) * 0.25) < 0.028 * blink);
+				float pupils = cover(u, v, cols, rows, (ex, ey) -> Math.abs(Math.abs(ex) - 0.17) < 0.035
+						&& Math.abs(ey + 0.28) < 0.028 * blink);
+				yield Ui.mix(Ui.mix(night, 0xFFE879F9, eyes), 0xFFFBD5FF, pupils);
+			}
+			case 13 -> {
+				// Falling green code.
+				int column = (int) (u * 10);
+				double fall = (v * 1.3 - time * (0.22 + 0.2 * grain(column, 3)) + grain(column, 7)) % 1.0;
+				if (fall < 0) fall += 1;
+				int glyph = (int) (v * 30);
+				boolean dot = grain((int) (u * 40) + glyph * 131, (int) (v * 90) + (int) (time * 3 + glyph)) > 0.5
+						&& (u * 10) % 1.0 > 0.18 && (v * 30) % 1.0 > 0.2;
+				int code = fall > 0.93 ? 0xFFD8FFE0 : Ui.mix(0xFF052A10, 0xFF36F066, (float) (fall * fall));
+				yield dot ? code : 0xFF020A05;
+			}
+			case 14 -> {
+				// A striped sun going down over the sea.
+				int sky = v < 0.62 ? Ui.mix(0xFF1B0F3F, 0xFFFF6A6A, (float) (v / 0.62))
+						: Ui.mix(0xFF35175C, 0xFF070417, (float) ((v - 0.62) / 0.38));
+				float sun = cover(u, v, cols, rows, (ex, ey) -> Math.hypot(ex, ey - 0.06) < 0.33 && ey < 0.24
+						&& !(ey > 0.02 && (ey * 22) % 1.0 < 0.34));
+				sky = Ui.mix(sky, Ui.mix(0xFFFFE45E, 0xFFFF4F9A, (float) Math.clamp((v - 0.38) * 4, 0.0, 1.0)), sun);
+				if (v > 0.63) {
+					double ripple = Math.sin(v * 95 - time * 3) + Math.sin(u * 13 + time);
+					if (ripple > 1.35 && Math.abs(x) < 0.42 - (v - 0.63)) sky = Ui.mix(sky, 0xFFFF8FB8, 0.75F);
+				}
+				yield sky;
+			}
+			case 15 -> {
+				// Cracked rock with lava moving underneath.
+				double vein = Math.abs(noise(u * 4 + time * 0.05, v * 8) + noise(u * 9, v * 18 - time * 0.15) * 0.4 - 0.7);
+				int rock = Ui.mix(0xFF17100E, 0xFF332420, (float) noise(u * 18, v * 36));
+				yield vein < 0.035 ? 0xFFFFE27A : vein < 0.075 ? 0xFFFF7A1A
+						: vein < 0.16 ? Ui.mix(0xFF9A2408, rock, (float) ((vein - 0.075) / 0.085)) : rock;
+			}
 			default -> {
-				float disc = cover(u, v, (ex, ey) -> Math.hypot(ex, ey + 0.12) < 0.38);
-				float light = cover(u, v, (ex, ey) -> {
+				float disc = cover(u, v, cols, rows, (ex, ey) -> Math.hypot(ex, ey + 0.12) < 0.38);
+				float light = cover(u, v, cols, rows, (ex, ey) -> {
 					double x0 = ex / 0.38;
 					double y0 = -(ey + 0.12) / 0.38;
 					if (x0 * x0 + y0 * y0 >= 1) return false;
@@ -208,8 +265,30 @@ public final class Cosmetics {
 				yield Ui.mix(cloth, 0xFFF4F4F4, light);
 			}
 		};
-		// A stitched hem gives the cloth an edge.
-		return edge && style != 2 ? Ui.mix(color, 0xFF000000, 0.3F) : color;
+		// A fine weave, a stitched line and a darker hem, so it reads as cloth.
+		color = Ui.mix(color, 0xFF000000, (float) (0.05 * grain(col, row) + ((col + row) % 2) * 0.025));
+		boolean stitch = (Math.abs(u - 0.07) < 0.008 || Math.abs(u - 0.93) < 0.008) && v < 0.955 && (int) (v * 64) % 2 == 0
+				|| Math.abs(v - 0.955) < 0.004 && u > 0.07 && u < 0.93 && (int) (u * 32) % 2 == 0;
+		if (stitch && style != 13) color = Ui.mix(color, 0xFFFFFFFF, 0.28F);
+		return edge && style != 2 ? Ui.mix(color, 0xFF000000, 0.35F) : color;
+	}
+
+	/** Small round stars that twinkle, on a fine grid. */
+	private static int stars(int sky, double u, double v, double time, double rarity) {
+		int cx = (int) (u * 12);
+		int cy = (int) (v * 24);
+		double star = grain(cx * 7 + 3, cy * 5 + 1);
+		if (star <= rarity) return sky;
+		double dx = u * 12 - cx - 0.5;
+		double dy = v * 24 - cy - 0.5;
+		double reach = 0.14 + 0.18 * grain(cx, cy);
+		double glow = Math.clamp(1 - Math.hypot(dx, dy) / reach, 0.0, 1.0);
+		return Ui.mix(sky, 0xFFFFFFFF, (float) (Math.min(1, glow * 1.8) * (0.55 + 0.45 * Math.sin(time * 3 + star * 90))));
+	}
+
+	private static boolean heart(double x, double y) {
+		double base = x * x + y * y - 1;
+		return base * base * base - x * x * y * y * y < 0;
 	}
 
 	private static final double[][] BOLT_SHAPE = {
@@ -219,12 +298,12 @@ public final class Cosmetics {
 		boolean has(double x, double y);
 	}
 
-	/** How much of one cape square lies inside a shape, so its edges come out smooth. */
-	private static float cover(double u, double v, Area area) {
+	/** How much of one dot of a cape lies inside a shape, so its edges come out smooth. */
+	private static float cover(double u, double v, int cols, int rows, Area area) {
 		int hits = 0;
 		for (int i = 0; i < 4; i++) {
-			double su = u + (i % 2 == 0 ? -0.25 : 0.25) / CAPE_COLS;
-			double sv = v + (i < 2 ? -0.25 : 0.25) / CAPE_ROWS;
+			double su = u + (i % 2 == 0 ? -0.25 : 0.25) / cols;
+			double sv = v + (i < 2 ? -0.25 : 0.25) / rows;
 			if (area.has(su - 0.5, (sv - 0.5) * 1.98)) hits++;
 		}
 		return hits / 4.0F;
@@ -272,9 +351,8 @@ public final class Cosmetics {
 	 * A cape of real cloth. {@code travel} is how far you have walked when you are only walking on
 	 * the spot, as in the preview; in the world your own movement swings it.
 	 */
-	static void cape(Surface target, Frame body, int style, boolean sneaking, double back, double speed, double time,
+	static void cape(CapeMesh target, Frame body, boolean sneaking, double back, double speed, double time,
 					 boolean preview, double travel) {
-		surface = target;
 		ClothCape cloth = preview ? PREVIEW_CLOTH : WORLD_CLOTH;
 		double lean = sneaking ? 0.4 : 0.0;
 		Vec3d foot = body.at(0, 0, 0);
@@ -306,10 +384,11 @@ public final class Cosmetics {
 			for (int col = 0; col < CAPE_COLS; col++) {
 				// Folds facing up catch the light and folds facing down fall into shadow.
 				cloth.normal((col + 0.5) / CAPE_COLS, (row + 0.5) / CAPE_ROWS, local);
-				double shade = Math.clamp(-local.y * 0.45 + local.x * 0.18, -0.30, 0.24);
-				int color = capeColor(style, col, row, time);
-				color = shade > 0 ? Ui.mix(color, 0xFFFFFFFF, (float) shade * 0.7F) : Ui.mix(color, 0xFF000000, (float) -shade);
-				quad(points[row][col], points[row][col + 1], points[row + 1][col + 1], points[row + 1][col], color);
+				double shade = Math.clamp(-local.y * 0.45 + local.x * 0.18, -0.30, 0.16);
+				int grey = (int) Math.round(255 * Math.clamp(0.84 + shade, 0.55, 1.0));
+				target.cell(points[row][col], points[row][col + 1], points[row + 1][col + 1], points[row + 1][col],
+						col / (float) CAPE_COLS, row / (float) CAPE_ROWS, (col + 1) / (float) CAPE_COLS,
+						(row + 1) / (float) CAPE_ROWS, 0xFF000000 | grey << 16 | grey << 8 | grey);
 			}
 		}
 	}
@@ -351,6 +430,9 @@ public final class Cosmetics {
 				case 5 -> fairy(new Pose(body, side, 0.45 + 0.28 * Math.sin(time * 9), 0.45 + 0.30 * Math.sin(time * 9 - 0.5),
 						0.02 * Math.sin(time * 9)), time);
 				case 7 -> crystal(pose, time);
+				case 8 -> dragon(pose, 0xFF1A1622, 0xFF3B2F4D, 0xFF0B0A0F, 0xFFA855F7, 0xFFCBBBE0);
+				case 9 -> dragon(pose, 0xB03E7FC4, 0xB89AD8FF, 0xFF2F5C92, 0xFFEAFBFF, 0xFFF4FDFF);
+				case 10 -> mecha(new Pose(body, side, 0.34 + 0.12 * stroke(beat), 0.34 + 0.16 * stroke(beat - 0.6), 0), time);
 				default -> feathered(pose, style, time);
 			}
 		}
@@ -470,6 +552,83 @@ public final class Cosmetics {
 		for (int i = 0; i < 6; i++) {
 			strip(pose, bone(i / 6.0), bone((i + 1) / 6.0), 0.075 - 0.009 * i, 0.066 - 0.009 * i, 0.05, top);
 		}
+	}
+
+	/** A great leathery wing with a scaled arm, long fingers and spurs, like the Ender dragon's. */
+	private static void dragon(Pose pose, int deep, int skin, int bone, int vein, int claw) {
+		double[] root = {0.0, 0.02};
+		double[] elbow = {0.52, 0.50};
+		double[] wrist = {0.90, 0.62};
+		double[][] tips = {{1.92, 0.86}, {1.80, 0.16}, {1.36, -0.30}, {0.80, -0.48}, {0.08, -0.34}};
+		for (int i = 0; i < tips.length - 1; i++) {
+			double[] a = tips[i];
+			double[] b = tips[i + 1];
+			double[] pull = mixPoint(mixPoint(a, b, 0.5), wrist, 0.30);
+			double[] last = a;
+			for (int step = 1; step <= 8; step++) {
+				double t = step / 8.0;
+				double[] next = mixPoint(mixPoint(a, pull, t), mixPoint(pull, b, t), t);
+				double[] inner = mixPoint(wrist, last, 0.38);
+				double[] innerNext = mixPoint(wrist, next, 0.38);
+				double[] mid = mixPoint(wrist, last, 0.72);
+				double[] midNext = mixPoint(wrist, next, 0.72);
+				double layer = 0.0004 * i;
+				quad(pose.at(wrist[0], wrist[1], layer), pose.at(inner[0], inner[1], layer), pose.at(innerNext[0], innerNext[1], layer),
+						pose.at(wrist[0], wrist[1], layer), deep);
+				quad(pose.at(inner[0], inner[1], layer), pose.at(mid[0], mid[1], layer), pose.at(midNext[0], midNext[1], layer),
+						pose.at(innerNext[0], innerNext[1], layer), Ui.mix(deep, skin, 0.5F + (step % 2) * 0.12F));
+				quad(pose.at(mid[0], mid[1], layer), pose.at(last[0], last[1], layer), pose.at(next[0], next[1], layer),
+						pose.at(midNext[0], midNext[1], layer), Ui.mix(skin, deep, (step % 2) * 0.22F));
+				last = next;
+			}
+			// A vein down the middle of each stretch of skin.
+			strip(pose, mixPoint(wrist, pull, 0.12), mixPoint(wrist, pull, 0.86), 0.022, 0.002, 0.006, Ui.withAlpha(vein, 0.85F));
+		}
+		double[] join = tips[tips.length - 1];
+		quad(pose.at(wrist[0], wrist[1], -0.002), pose.at(join[0], join[1], -0.002), pose.at(root[0], root[1], -0.002),
+				pose.at(elbow[0], elbow[1], -0.002), Ui.mix(deep, skin, 0.35F));
+		strip(pose, root, elbow, 0.17, 0.12, 0.012, bone);
+		strip(pose, elbow, wrist, 0.12, 0.09, 0.013, bone);
+		// Scales along the arm.
+		for (int i = 0; i < 10; i++) {
+			double[] at = i < 5 ? mixPoint(root, elbow, (i + 0.5) / 5) : mixPoint(elbow, wrist, (i - 4.5) / 5);
+			double s = 0.052 - 0.002 * i;
+			diamond(pose, at[0], at[1] + 0.012, s, 0.016 + 0.0002 * i, Ui.mix(bone, claw, i % 2 == 0 ? 0.34F : 0.18F));
+		}
+		for (int i = 0; i < 4; i++) {
+			double[] knuckle = mixPoint(wrist, tips[i], 0.48);
+			strip(pose, wrist, knuckle, 0.065, 0.040, 0.018 + i * 0.001, bone);
+			strip(pose, knuckle, tips[i], 0.040, 0.006, 0.018 + i * 0.001, bone);
+			diamond(pose, knuckle[0], knuckle[1], 0.036, 0.024, Ui.mix(bone, claw, 0.4F));
+		}
+		// Spurs at the elbow and the thumb claw.
+		strip(pose, elbow, new double[]{elbow[0] - 0.10, elbow[1] + 0.22}, 0.08, 0.004, 0.022, claw);
+		strip(pose, wrist, new double[]{wrist[0] + 0.02, wrist[1] + 0.28}, 0.085, 0.004, 0.023, claw);
+		strip(pose, wrist, new double[]{wrist[0] + 0.16, wrist[1] + 0.22}, 0.05, 0.003, 0.021, claw);
+	}
+
+	private static void diamond(Pose pose, double x, double y, double size, double layer, int color) {
+		quad(pose.at(x, y + size, layer), pose.at(x + size, y, layer), pose.at(x, y - size, layer), pose.at(x - size, y, layer), color);
+	}
+
+	/** Metal blades fanned out from a hub, with lit edges in the accent colour. */
+	private static void mecha(Pose pose, double time) {
+		for (int i = 0; i < 5; i++) {
+			double angle = Math.toRadians(44 - i * 24 + 3 * Math.sin(time * 2 + i));
+			double dx = Math.cos(angle);
+			double dy = Math.sin(angle);
+			double length = 1.30 - 0.14 * i;
+			double[] from = {dx * 0.22, dy * 0.22 + 0.06};
+			double[] bend = {dx * (0.22 + length * 0.7), dy * (0.22 + length * 0.7) + 0.06};
+			double[] end = {dx * (0.22 + length) - dy * 0.04, dy * (0.22 + length) + dx * 0.04 + 0.02};
+			double layer = 0.005 * i;
+			strip(pose, from, bend, 0.09, 0.17, layer, 0xFF3D4452);
+			strip(pose, bend, end, 0.17, 0.01, layer, 0xFF565F70);
+			float pulse = (float) (0.5 + 0.5 * Math.sin(time * 3 - i * 0.8));
+			strip(pose, from, bend, 0.014, 0.028, layer + 0.003, Ui.mix(Ui.accentDeep(), 0xFFFFFFFF, pulse * 0.6F));
+		}
+		diamond(pose, 0.17, 0.07, 0.14, 0.032, 0xFF272C36);
+		diamond(pose, 0.17, 0.07, 0.07, 0.036, Ui.accent());
 	}
 
 	private static void demon(Pose pose) {
@@ -593,7 +752,7 @@ public final class Cosmetics {
 
 	/** Hats that sit beside the head can be hidden by it; the rest are always above. */
 	static boolean hatBesideHead(int style) {
-		return style == 4 || style == 5 || style == 7;
+		return style == 4 || style == 5 || style == 7 || style == 12;
 	}
 
 	private static Vec3d around(Frame head, double radius, double up, int step) {
@@ -636,9 +795,13 @@ public final class Cosmetics {
 			}
 			case 1 -> {
 				band(head, base - 0.04, 0.30, base + 0.09, 0.31, 0xFFF4C542);
-				for (int i = 0; i < SIDES; i += 2) {
-					Vec3d tip = around(head, 0.33, base + 0.26, i + 1);
-					quad(around(head, 0.31, base + 0.09, i), around(head, 0.31, base + 0.09, i + 2), tip, tip, 0xFFFFD95E);
+				for (int i = 0; i < SIDES; i += 4) {
+					Vec3d tip = around(head, 0.33, base + 0.26, i + 2);
+					quad(around(head, 0.31, base + 0.09, i), around(head, 0.31, base + 0.09, i + 2),
+							around(head, 0.31, base + 0.09, i + 4), tip, 0xFFFFD95E);
+					box(head, Math.cos(i * Math.PI * 2 / SIDES) * 0.31 - 0.025, Math.cos(i * Math.PI * 2 / SIDES) * 0.31 + 0.025,
+							base, base + 0.05, Math.sin(i * Math.PI * 2 / SIDES) * 0.31 - 0.025,
+							Math.sin(i * Math.PI * 2 / SIDES) * 0.31 + 0.025, i % 8 == 0 ? 0xFFE0334A : 0xFF3B9BE8, 0xFFFFFFFF);
 				}
 			}
 			case 2 -> {
@@ -681,15 +844,116 @@ public final class Cosmetics {
 				box(head, -0.35, -0.27, 1.54, 1.76, -0.08, 0.08, Ui.accent(), Ui.accentDeep());
 				box(head, 0.27, 0.35, 1.54, 1.76, -0.08, 0.08, Ui.accent(), Ui.accentDeep());
 			}
+			case 9 -> {
+				band(head, base - 0.08, 0.31, base + 0.04, 0.31, 0xFFF7F8FC);
+				band(head, base + 0.04, 0.29, base + 0.18, 0.21, 0xFFC8202F);
+				band(head, base + 0.18, 0.21, base + 0.30, 0.12, 0xFFC8202F);
+				// The tip flops over to one side.
+				Vec3d tip = head.at(0.40, base + 0.20, 0.05);
+				for (int i = 0; i < SIDES; i++) {
+					quad(around(head, 0.12, base + 0.30, i), around(head, 0.12, base + 0.30, i + 1), tip, tip, 0xFFB31B29);
+				}
+				box(head, 0.34, 0.48, base + 0.12, base + 0.26, -0.02, 0.12, 0xFFF7F8FC, 0xFFFFFFFF);
+			}
+			case 10 -> {
+				band(head, base + 0.01, 0.52, base - 0.01, 0.30, 0xFF6B4326);
+				band(head, base + 0.06, 0.56, base + 0.01, 0.52, 0xFF7C502E);
+				band(head, base, 0.30, base + 0.06, 0.29, 0xFF2B1B10);
+				band(head, base + 0.06, 0.29, base + 0.26, 0.23, 0xFF7C502E);
+				band(head, base + 0.26, 0.23, base + 0.22, 0.0, 0xFF6B4326);
+			}
+			case 11 -> {
+				band(head, base - 0.05, 0.29, base + 0.07, 0.28, 0xFF1B1B22);
+				quad(head.at(-0.40, base + 0.09, 0), head.at(0, base + 0.09, -0.40), head.at(0.40, base + 0.09, 0),
+						head.at(0, base + 0.09, 0.40), 0xFF23232C);
+				box(head, -0.04, 0.04, base + 0.09, base + 0.12, -0.04, 0.04, 0xFFF4C542, 0xFFFFD95E);
+				box(head, 0.02, 0.30, base + 0.095, base + 0.11, 0.0, 0.015, 0xFFF4C542, 0xFFF4C542);
+				box(head, 0.29, 0.32, base - 0.16, base + 0.105, 0.0, 0.03, 0xFFF4C542, 0xFFF4C542);
+				box(head, 0.27, 0.34, base - 0.24, base - 0.15, -0.015, 0.045, 0xFFD9A72A, 0xFFF4C542);
+			}
+			case 12 -> {
+				band(head, base - 0.06, 0.31, base + 0.06, 0.29, 0xFF8B93A3);
+				band(head, base + 0.06, 0.29, base + 0.18, 0.18, 0xFFA9B1C1);
+				band(head, base + 0.18, 0.18, base + 0.22, 0.0, 0xFFA9B1C1);
+				band(head, base - 0.08, 0.32, base - 0.03, 0.32, 0xFF7A5A34);
+				for (int side = -1; side <= 1; side += 2) {
+					double[][] path = {{0.28, 1.88, 0.075}, {0.45, 1.93, 0.058}, {0.54, 2.08, 0.036}, {0.52, 2.26, 0.004}};
+					for (int i = 0; i < path.length - 1; i++) {
+						for (int face = 0; face < 4; face++) {
+							quad(corner(head, side, path[i], face), corner(head, side, path[i], face + 1),
+									corner(head, side, path[i + 1], face + 1), corner(head, side, path[i + 1], face),
+									Ui.mix(0xFFEFE3C8, 0xFF8A7650, i * 0.18F + face % 2 * 0.14F));
+						}
+					}
+				}
+			}
+			case 13 -> {
+				band(head, base - 0.02, 0.22, base + 0.04, 0.46, 0xFFE9DFC8);
+				band(head, base + 0.04, 0.46, base + 0.20, 0.38, 0xFFD2232F);
+				band(head, base + 0.20, 0.38, base + 0.32, 0.20, 0xFFD2232F);
+				band(head, base + 0.32, 0.20, base + 0.35, 0.0, 0xFFD2232F);
+				double[][] dots = {{0.0, -0.40}, {0.38, -0.12}, {-0.36, -0.14}, {0.22, 0.34}, {-0.24, 0.32}};
+				for (double[] dot : dots) {
+					box(head, dot[0] - 0.055, dot[0] + 0.055, base + 0.12, base + 0.22, dot[1] - 0.055, dot[1] + 0.055, 0xFFF7F8FC,
+							0xFFFFFFFF);
+				}
+				box(head, -0.06, 0.06, base + 0.33, base + 0.37, -0.06, 0.06, 0xFFF7F8FC, 0xFFFFFFFF);
+			}
+			case 14 -> {
+				for (int side = -1; side <= 1; side += 2) {
+					double[][] path = {{0.05, 1.88}, {0.04, 2.08}, {0.09, 2.34}, {0.16, 2.42}, {0.20, 2.32}, {0.19, 2.08}, {0.15, 1.88}};
+					for (int i = 1; i < path.length - 1; i++) {
+						quad(head.at(side * path[0][0], path[0][1], 0), head.at(side * path[i][0], path[i][1], 0),
+								head.at(side * path[i + 1][0], path[i + 1][1], 0), head.at(side * path[0][0], path[0][1], 0), 0xFFF4F4F8);
+					}
+					quad(head.at(side * 0.08, 1.94, -0.006), head.at(side * 0.08, 2.20, -0.006), head.at(side * 0.14, 2.32, -0.006),
+							head.at(side * 0.16, 1.96, -0.006), 0xFFFF9EC4);
+				}
+			}
+			case 15 -> {
+				band(head, base + 0.02, 0.55, base - 0.02, 0.28, 0xFFE2C15E);
+				band(head, base, 0.28, base + 0.07, 0.275, Ui.accentDeep());
+				band(head, base + 0.07, 0.275, base + 0.17, 0.23, 0xFFEBCF72);
+				band(head, base + 0.17, 0.23, base + 0.19, 0.0, 0xFFE2C15E);
+			}
+			case 16 -> {
+				band(head, base - 0.04, 0.30, base + 0.05, 0.31, 0xFF1A1026);
+				for (int i = 0; i < SIDES; i += 4) {
+					double tall = i % 8 == 0 ? 0.36 : 0.22;
+					Vec3d tip = around(head, 0.34, base + tall, i + 2);
+					quad(around(head, 0.31, base + 0.05, i), around(head, 0.31, base + 0.05, i + 2),
+							around(head, 0.31, base + 0.05, i + 4), tip, i % 8 == 0 ? 0xFF2D1B45 : 0xFF221436);
+					double angle = i * Math.PI * 2 / SIDES;
+					double x = Math.cos(angle) * 0.32;
+					double z = Math.sin(angle) * 0.32;
+					box(head, x - 0.025, x + 0.025, base - 0.01, base + 0.045, z - 0.025, z + 0.025, 0xFFD946EF, 0xFFF5D0FE);
+				}
+			}
+			case 17 -> {
+				for (int side = -1; side <= 1; side += 2) {
+					double[][][] branches = {{{0.14, 1.86, 0.040}, {0.28, 2.08, 0.032}}, {{0.28, 2.08, 0.032}, {0.46, 2.22, 0.024}},
+							{{0.46, 2.22, 0.024}, {0.50, 2.44, 0.004}}, {{0.28, 2.08, 0.026}, {0.22, 2.34, 0.004}},
+							{{0.46, 2.22, 0.020}, {0.66, 2.28, 0.004}}};
+					for (double[][] branch : branches) {
+						for (int face = 0; face < 4; face++) {
+							quad(corner(head, side, branch[0], face), corner(head, side, branch[0], face + 1),
+									corner(head, side, branch[1], face + 1), corner(head, side, branch[1], face),
+									Ui.mix(0xFFA9764A, 0xFF4C3018, face % 2 * 0.4F));
+						}
+					}
+				}
+			}
 			default -> {
 				band(head, base - 0.03, 0.30, base + 0.02, 0.30, 0xFF3E9B4F);
 				int[] petals = {0xFFFF8FC0, 0xFFFFE066, 0xFFFFFFFF, 0xFF8FB8FF};
-				for (int i = 0; i < SIDES; i += 2) {
+				for (int i = 0; i < SIDES; i += 4) {
 					double angle = i * Math.PI * 2 / SIDES;
 					double x = Math.cos(angle) * 0.31;
 					double z = Math.sin(angle) * 0.31;
-					box(head, x - 0.045, x + 0.045, base - 0.03, base + 0.07, z - 0.045, z + 0.045, petals[i / 2 % 4],
-							petals[i / 2 % 4]);
+					box(head, x - 0.045, x + 0.045, base - 0.03, base + 0.07, z - 0.045, z + 0.045, petals[i / 4 % 4],
+							petals[i / 4 % 4]);
+					box(head, x * 1.06 - 0.018, x * 1.06 + 0.018, base + 0.07, base + 0.085, z * 1.06 - 0.018, z * 1.06 + 0.018,
+							0xFFFFC22E, 0xFFFFD95E);
 				}
 			}
 		}
@@ -737,7 +1001,10 @@ public final class Cosmetics {
 		return switch (ZenConfig.hatStyle()) {
 			case 0, 2 -> 2.42;
 			case 3 -> 2.62;
-			case 4, 5, 6 -> 2.34;
+			case 4, 5, 6, 10, 12 -> 2.34;
+			case 9, 13, 16 -> 2.46;
+			case 14, 17 -> 2.62;
+			case 11, 15 -> 2.24;
 			default -> 2.14;
 		};
 	}

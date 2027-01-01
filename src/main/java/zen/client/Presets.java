@@ -14,7 +14,7 @@ final class Presets {
 			case 2 -> EnumSet.of(Feature.FPS, Feature.PING, Feature.CPS, Feature.KEYSTROKES, Feature.ARMOR, Feature.POTIONS,
 					Feature.ITEM_COUNTS, Feature.LOW_ARMOR, Feature.HEALTH_BARS, Feature.POTION_COUNT, Feature.REACH, Feature.COMBO, Feature.LOW_HEALTH,
 					Feature.HITBOXES, Feature.DAMAGE_NUMBERS, Feature.TOTEM_POPS, Feature.EFFECT_WARNING, Feature.ATTACK_COOLDOWN, Feature.ITEM_COOLDOWN,
-					Feature.HIT_MARKER, Feature.TOTEM_WARNING, Feature.TARGET_HUD, Feature.FIGHT_RECAP);
+					Feature.HIT_MARKER, Feature.TOTEM_WARNING, Feature.FIGHT_RECAP);
 			case 3 -> EnumSet.of(Feature.FPS, Feature.COORDS, Feature.CLOCK, Feature.DAY, Feature.BIOME, Feature.LIGHT,
 					Feature.ARMOR, Feature.POTIONS, Feature.DEATH, Feature.LOW_ARMOR, Feature.LOW_HEALTH,
 					Feature.SATURATION, Feature.PICKUPS);

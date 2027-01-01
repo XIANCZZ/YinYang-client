@@ -46,8 +46,7 @@ public enum HudBox {
 	ITEMS("Item counts", Feature.ITEM_COUNTS, 0.86, 1.0, 68, 76),
 	INVENTORY("Inventory", Feature.INVENTORY, 0.5, 0.76, 160, 58),
 	PICKUPS("Pickup log", Feature.PICKUPS, 0.0, 0.74, 100, 54),
-	MINIMAP("Minimap", Feature.MINIMAP, 0.78, 0.0, 70, 70),
-	TARGET("Target panel", Feature.TARGET_HUD, 0.5, 0.64, 128, 46);
+	MINIMAP("Minimap", Feature.MINIMAP, 0.78, 0.0, 70, 70);
 
 	public final String label;
 	public final Feature feature;
