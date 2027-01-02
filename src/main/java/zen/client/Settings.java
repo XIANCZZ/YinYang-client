@@ -292,7 +292,7 @@ final class Settings {
 					label(context, Styles.BACKGROUNDS[index], x, y, width, height);
 				}));
 		list.add(new Choice("Scene", Scenery.NAMES,
-				() -> ZenConfig.background() == Backdrop.SCENERY ? ZenConfig.scene() : -1, ZenConfig::setScene));
+				ZenConfig::scene, ZenConfig::setScene));
 		list.add(new Action("Your own picture: put it here", "Open",
 				() -> net.minecraft.util.Util.getOperatingSystem().open(Scenery.makeFolder())));
 		list.add(new Colors("Plain colour", () -> ZenConfig.BACKGROUND_COLORS,
