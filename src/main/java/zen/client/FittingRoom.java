@@ -55,15 +55,17 @@ public final class FittingRoom {
 		return compact ? 11 : 13;
 	}
 
+	private static final int KINDS_ACROSS = 5;
+
 	/** The room the buttons above the pictures take. */
 	static int headerHeight(boolean compact) {
 		int rows = kindRows() + (CosmeticaBridge.installed() ? 1 : 0);
 		return rows * (chipHeight(compact) + 2) + 3;
 	}
 
-	/** Rows of kind buttons, four across. */
+	/** Rows of kind buttons. */
 	private static int kindRows() {
-		return (SLOTS.length + 3) / 4;
+		return (SLOTS.length + KINDS_ACROSS - 1) / KINDS_ACROSS;
 	}
 
 	private static int tileHeight(boolean compact) {
@@ -78,10 +80,10 @@ public final class FittingRoom {
 
 	static void drawHeader(DrawContext context, double x, double y, double width, boolean compact) {
 		int height = chipHeight(compact);
-		double chip = (width - 3 * 2) / 4.0;
+		double chip = (width - (KINDS_ACROSS - 1) * 2) / (double) KINDS_ACROSS;
 		for (int i = 0; i < SLOTS.length; i++) {
-			double cx = x + (i % 4) * (chip + 2);
-			double cy = y + (i / 4) * (height + 2);
+			double cx = x + (i % KINDS_ACROSS) * (chip + 2);
+			double cy = y + (i / KINDS_ACROSS) * (height + 2);
 			boolean chosen = i == slot;
 			if (chosen) Ui.rrect(context, cx, cy, chip, height, 4, Ui.accent(), Ui.accentDeep());
 			else Ui.rrect(context, cx, cy, chip, height, 4, Ui.withAlpha(0xFFFFFF, 0.07F));
@@ -99,9 +101,9 @@ public final class FittingRoom {
 	/** Returns true when the press was on one of the buttons above the pictures. */
 	static boolean tapHeader(double mouseX, double mouseY, double x, double y, double width, boolean compact) {
 		int height = chipHeight(compact);
-		double chip = (width - 3 * 2) / 4.0;
+		double chip = (width - (KINDS_ACROSS - 1) * 2) / (double) KINDS_ACROSS;
 		for (int i = 0; i < SLOTS.length; i++) {
-			if (Ui.inside(mouseX, mouseY, x + (i % 4) * (chip + 2), y + (i / 4) * (height + 2), chip, height)) {
+			if (Ui.inside(mouseX, mouseY, x + (i % KINDS_ACROSS) * (chip + 2), y + (i / KINDS_ACROSS) * (height + 2), chip, height)) {
 				slot = i;
 				return true;
 			}
