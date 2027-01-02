@@ -528,8 +528,8 @@ public class ZenGameTest implements FabricClientGameTest {
 			context.waitTicks(10);
 			int[] from = context.computeOnClient(client -> {
 				double scale = client.getWindow().getScaleFactor();
-				double[] at = HudBox.FPS.bounds(client.getWindow().getScaledWidth(), client.getWindow().getScaledHeight());
-				return new int[]{(int) ((at[0] + at[2] / 2) * scale), (int) ((at[1] + at[3] / 2) * scale)};
+				double[] line = HudBox.FPS.bounds(client.getWindow().getScaledWidth(), client.getWindow().getScaledHeight());
+				return new int[]{(int) ((line[0] + line[2] / 2) * scale), (int) ((line[1] + line[3] / 2) * scale)};
 			});
 			context.getInput().setCursorPos(from[0], from[1]);
 			context.waitTicks(3);
