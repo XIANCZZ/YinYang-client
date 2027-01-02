@@ -32,11 +32,11 @@ final class Menu {
 			new Section("Visual", "rendering", "How the game looks", List.of(
 					new Group("Your view", List.of(CROSSHAIR, HIT_COLOR, SMALL_HANDS, LOW_SHIELD, LOW_FIRE, NO_HURT_CAM,
 							MOTION_BLUR, NAME_TAG, NAME_BADGE, ITEM_POSITION, SIDE_SHIELD, NO_VIEW_BOB, NO_PUMPKIN)),
-					new Group("World", List.of(FULLBRIGHT, LOOT_BEAMS, CLEAR_WEATHER, ALWAYS_DAY, BLOCK_OUTLINE, CHUNK_BORDERS,
+					new Group("World", List.of(CUSTOM_SKY, FULLBRIGHT, LOOT_BEAMS, CLEAR_WEATHER, ALWAYS_DAY, BLOCK_OUTLINE, CHUNK_BORDERS,
 							HIDE_SCOREBOARD, HIDE_BOSSBAR, NO_BREAK_PARTICLES, ITEM_PHYSICS)),
 					new Group("Speed", List.of(MENU_FPS, BACKGROUND_FPS, FAR_CLUTTER, PARTICLE_LIMIT)))),
 			new Section("Utility", "utility", "Moving, camera and chat", List.of(
-					new Group("Movement and camera", List.of(TOGGLE_SPRINT, TOGGLE_SNEAK, SPRINT_STATUS, ZOOM, FREELOOK)),
+					new Group("Movement and camera", List.of(TOGGLE_SPRINT, TOGGLE_SNEAK, SPRINT_STATUS, ZOOM, FREELOOK, EMOTES)),
 					new Group("Chat and tools", List.of(WAYPOINTS, SHULKER_PEEK, NAME_ALERT, CHAT_TIME, CHAT_STACK, AUTO_GG, RECONNECT, COPY_COORDS, COORD_GUARD)))),
 			new Section("Cosmetics", "shirt", "Only you see these", List.of()),
 			new Section("Style", "rendering", "Font, backgrounds and colours", List.of()),

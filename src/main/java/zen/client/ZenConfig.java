@@ -55,6 +55,7 @@ public final class ZenConfig {
 		int freelookCamera = 0;
 		int blurStrength = 1;
 		int blurStyle = 0;
+		int skyStyle = 0;
 		int healthLook = 0;
 		boolean healthName = true;
 		boolean lootGoodOnly = false;
@@ -662,6 +663,15 @@ public final class ZenConfig {
 
 	public static void setBlurStyle(int value) {
 		data.blurStyle = value;
+		save();
+	}
+
+	public static int skyStyle() {
+		return Math.floorMod(data.skyStyle, CustomSky.NAMES.length);
+	}
+
+	public static void setSkyStyle(int value) {
+		data.skyStyle = value;
 		save();
 	}
 

@@ -427,6 +427,32 @@ public class ZenGameTest implements FabricClientGameTest {
 			if (!ZenConfig.loadSetup(0) || ZenConfig.petStyle() != 2) throw new AssertionError("setup not loaded");
 			context.runOnClient(client -> client.options.setPerspective(net.minecraft.client.option.Perspective.FIRST_PERSON));
 
+			// Each sky, looking up a little towards the south.
+			singleplayer.getServer().runCommand("execute as @p at @p run tp @s ~ ~ ~ 0 -18");
+			set(Feature.CUSTOM_SKY, true);
+			for (int sky = 0; sky < 5; sky++) {
+				ZenConfig.setSkyStyle(sky);
+				context.waitTicks(15);
+				context.takeScreenshot("6s-sky-" + sky);
+			}
+			if (!zen.client.CustomSky.drawn()) throw new AssertionError("the custom sky did not draw");
+			set(Feature.CUSTOM_SKY, false);
+			ZenConfig.setSkyStyle(0);
+
+			// Each emote, part way through.
+			singleplayer.getServer().runCommand("execute as @p at @p run tp @s ~ ~ ~ 0 0");
+			for (zen.client.Emotes.Emote emote : zen.client.Emotes.Emote.values()) {
+				context.runOnClient(client -> zen.client.Emotes.start(emote));
+				context.waitTicks(14);
+				context.takeScreenshot("6e-emote-" + emote.name().toLowerCase(java.util.Locale.ROOT));
+				context.runOnClient(client -> zen.client.Emotes.stop());
+				context.waitTicks(3);
+			}
+			context.setScreen(zen.client.EmoteScreen::new);
+			context.waitTicks(10);
+			context.takeScreenshot("6e-emote-picker");
+			context.setScreen(() -> null);
+
 			// A crystal vanishes as you hit it, before the server has answered.
 			set(Feature.CRYSTAL_OPTIMIZER, true);
 			set(Feature.SHIELD_STATUS, true);

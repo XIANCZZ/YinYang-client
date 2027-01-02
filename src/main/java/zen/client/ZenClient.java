@@ -22,6 +22,7 @@ public class ZenClient implements ClientModInitializer {
 	static KeyBinding sprintToggleKey;
 	static KeyBinding sneakToggleKey;
 	public static KeyBinding zoomKey;
+	public static KeyBinding emoteKey;
 	static KeyBinding freelookKey;
 	static KeyBinding waypointKey;
 	static KeyBinding hudKey;
@@ -93,6 +94,7 @@ public class ZenClient implements ClientModInitializer {
 		waypointKey = register("key.zen.waypoints", GLFW.GLFW_KEY_N, category);
 		hudKey = register("key.zen.hud", GLFW.GLFW_KEY_H, category);
 		copyKey = register("key.zen.copy", GLFW.GLFW_KEY_UNKNOWN, category);
+		emoteKey = register("key.zen.emote", GLFW.GLFW_KEY_J, category);
 		CoordsGuard.register();
 		LivingEntityFeatureRendererRegistrationCallback.EVENT.register((type, renderer, helper, context) -> {
 			if (renderer instanceof PlayerEntityRenderer<?> player) helper.register(new CosmeticsLayer(player));
@@ -152,6 +154,12 @@ public class ZenClient implements ClientModInitializer {
 		if (client.player != null) CosmeticaBridge.freeMenuKey(client, menuKey);
 		leaveRightShift(client);
 		while (menuKey.wasPressed()) client.setScreen(new ZenScreen());
+		while (emoteKey.wasPressed()) {
+			// The same key ends the one that is playing.
+			if (Emotes.current() != null) Emotes.stop();
+			else if (ZenConfig.isOn(Feature.EMOTES)) client.setScreen(new EmoteScreen());
+		}
+		Emotes.tick(client);
 		while (waypointKey.wasPressed()) {
 			if (ZenConfig.isOn(Feature.WAYPOINTS)) client.setScreen(new WaypointScreen());
 		}

@@ -26,6 +26,8 @@ final class Icons {
 			case PEARL_TRACKER -> Items.ENDER_PEARL;
 			case SHIELD_STATUS -> Items.SHIELD;
 			case SHIELD_BREAK -> Items.IRON_AXE;
+			case CUSTOM_SKY -> Items.NETHER_STAR;
+			case EMOTES -> Items.JUKEBOX;
 			case MENU_FPS -> Items.PAINTING;
 			case BACKGROUND_FPS -> Items.RED_BED;
 			case FAR_CLUTTER -> Items.BUNDLE;

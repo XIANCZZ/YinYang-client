@@ -112,7 +112,7 @@ final class Settings {
 		KeyBinding binding = Keys.of(feature);
 		if (binding != null) {
 			String label = feature == Feature.ZOOM || feature == Feature.FREELOOK ? "Key"
-					: feature == Feature.WAYPOINTS ? "Open key"
+					: feature == Feature.WAYPOINTS || feature == Feature.EMOTES ? "Open key"
 					: feature == Feature.COPY_COORDS ? "Copy key" : "Toggle key";
 			list.add(new Key(label, () -> Keys.name(binding), code -> Keys.set(binding, code)));
 		} else {
@@ -144,6 +144,7 @@ final class Settings {
 				if (inWorld()) list.add(new Action("Your saved spots", "Open", waypoints));
 			}
 			case HIT_COLOR -> list.add(new Colors("Colour", () -> Combat.HIT_COLORS, ZenConfig::hitColor, ZenConfig::setHitColor));
+			case CUSTOM_SKY -> list.add(new Choice("Sky", CustomSky.NAMES, ZenConfig::skyStyle, ZenConfig::setSkyStyle));
 			case MOTION_BLUR -> {
 				list.add(new Choice("Style", new String[]{"Camera", "Trail"}, ZenConfig::blurStyle, ZenConfig::setBlurStyle));
 				list.add(new Choice("Strength", new String[]{"Light", "Medium", "Strong", "Max"},

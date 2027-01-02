@@ -24,6 +24,7 @@ final class Keys {
 		return List.of(new Own("Open YinYang menu", ZenClient.menuKey), new Own("Zoom", ZenClient.zoomKey),
 				new Own("Freelook", ZenClient.freelookKey), new Own("Toggle sprint", ZenClient.sprintToggleKey),
 				new Own("Toggle sneak", ZenClient.sneakToggleKey), new Own("Waypoints", ZenClient.waypointKey),
+				new Own("Emotes", ZenClient.emoteKey),
 				new Own("Hide YinYang HUD", ZenClient.hudKey),
 				new Own("Copy coords", ZenClient.copyKey));
 	}
@@ -36,6 +37,7 @@ final class Keys {
 			case TOGGLE_SPRINT -> ZenClient.sprintToggleKey;
 			case TOGGLE_SNEAK -> ZenClient.sneakToggleKey;
 			case WAYPOINTS -> ZenClient.waypointKey;
+			case EMOTES -> ZenClient.emoteKey;
 			case COPY_COORDS -> ZenClient.copyKey;
 			default -> null;
 		};

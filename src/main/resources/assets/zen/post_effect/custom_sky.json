@@ -1,0 +1,18 @@
+{
+  "targets": {},
+  "passes": [
+    {
+      "vertex_shader": "minecraft:core/screenquad",
+      "fragment_shader": "zen:post/custom_sky",
+      "inputs": [],
+      "output": "minecraft:main",
+      "uniforms": {
+        "CustomSky": [
+          { "name": "InverseView", "type": "matrix4x4", "value": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] },
+          { "name": "Time", "type": "float", "value": 0 },
+          { "name": "Style", "type": "float", "value": 0 }
+        ]
+      }
+    }
+  ]
+}

@@ -1,8 +1,6 @@
 package zen.client;
 
 import com.mojang.blaze3d.buffers.GpuBuffer;
-import com.mojang.blaze3d.buffers.Std140Builder;
-import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.PostEffectProcessor;
 import net.minecraft.client.render.DefaultFramebufferSet;
@@ -11,19 +9,12 @@ import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Vec3d;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
-import org.lwjgl.system.MemoryStack;
-import zen.client.mixin.PostEffectPassAccessor;
-import zen.client.mixin.PostEffectProcessorAccessor;
-
-import java.util.Map;
 
 /**
  * Smears each pixel along the way it moved since the last frame, worked out from how the camera
  * moved and how far away the pixel is. Runs before the hand and HUD, so both stay sharp.
  */
 public final class CameraBlur {
-	/** Size of the shader's uniform block: a matrix and a float, rounded up to 16 bytes. */
-	private static final int SIZE = 80;
 	private static final Matrix4f now = new Matrix4f();
 	private static final Matrix4f before = new Matrix4f();
 	private static Vec3d eyeNow = Vec3d.ZERO;
@@ -44,6 +35,11 @@ public final class CameraBlur {
 
 	public static boolean drawn() {
 		return drawn;
+	}
+
+	/** Turns a spot on screen back into a direction in the world, for this frame. */
+	static Matrix4f inverse() {
+		return new Matrix4f(now).invert();
 	}
 
 	/** Notes where the camera is this frame. */
@@ -72,29 +68,12 @@ public final class CameraBlur {
 			Matrix4f reproject = new Matrix4f(before)
 					.translate((float) moved.x, (float) moved.y, (float) moved.z)
 					.mul(new Matrix4f(now).invert());
-			upload(blur, reproject, (ZenConfig.blurStrength() + 1) * 0.25F);
+			buffer = Uniforms.write(blur, "CameraBlur", buffer, reproject, (ZenConfig.blurStrength() + 1) * 0.25F, 0);
 			blur.render(client.getFramebuffer(), allocator);
 			drawn = true;
 		} catch (RuntimeException e) {
 			failed = true;
 			System.out.println("[Zen] Camera blur not supported here: " + e);
-		}
-	}
-
-	private static void upload(PostEffectProcessor blur, Matrix4f reproject, float strength) {
-		Map<String, GpuBuffer> uniforms = ((PostEffectPassAccessor) ((PostEffectProcessorAccessor) blur).zen$passes().get(0))
-				.zen$uniforms();
-		GpuBuffer current = uniforms.get("CameraBlur");
-		if (current != buffer || buffer == null) {
-			// The game's own buffer cannot be written to, so one that can takes its place.
-			buffer = RenderSystem.getDevice().createBuffer(() -> "YinYang camera blur",
-					GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, SIZE);
-			GpuBuffer old = uniforms.put("CameraBlur", buffer);
-			if (old != null) old.close();
-		}
-		try (MemoryStack stack = MemoryStack.stackPush()) {
-			RenderSystem.getDevice().createCommandEncoder().writeToBuffer(buffer.slice(),
-					Std140Builder.onStack(stack, SIZE).putMat4f(reproject).putFloat(strength).align(16).get());
 		}
 	}
 }

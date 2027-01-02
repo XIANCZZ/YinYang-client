@@ -75,6 +75,8 @@ public enum Feature {
 	PEARL_TRACKER(Category.PVP, "Pearl tracker", false, "Pearl cooldown and a marker on your thrown pearl"),
 	SHIELD_STATUS(Category.PVP, "Shield status", false, "Your shield, and when your target's is up"),
 	SHIELD_BREAK(Category.PVP, "Shield break alert", false, "Says when a shield is knocked down"),
+	CUSTOM_SKY(Category.VISUAL, "Custom sky", false, "Galaxy, aurora and more in the Overworld"),
+	EMOTES(Category.QOL, "Emotes", true, "Dances on a key. Only you see them"),
 	NAME_TAG(Category.VISUAL, "Own name tag", true, "Your name over your head in third person"),
 	NAME_BADGE(Category.VISUAL, "Name logo", true, "The YinYang logo beside your name, only you see it"),
 	AUTO_GG(Category.QOL, "Auto GG", false, "Says gg when a match ends"),
