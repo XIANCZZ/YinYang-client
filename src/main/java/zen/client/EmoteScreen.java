@@ -98,10 +98,10 @@ public final class EmoteScreen extends Screen {
 			double r = tile * (0.6 + 0.4 * out) * (1 + 0.18 * grow[i]);
 			Ui.setAlpha((float) Math.min(1.0, arrive * 1.6));
 
-			if (grow[i] > 0.02F) Ui.glow(context, x - r, y - r, r * 2, r * 2, r, Ui.accent(), 0.5F * grow[i]);
+			if (grow[i] > 0.02F) Ui.glow(context, x - r, y - r, r * 2, r * 2, r, Ui.accent(), 0.3F * grow[i]);
 			Ui.rrect(context, x - r, y - r, r * 2, r * 2, r,
-					Ui.mix(0xE0262630, Ui.withAlpha(Ui.accent(), 0.95F), grow[i] * 0.75F),
-					Ui.mix(0xE0121218, Ui.withAlpha(Ui.accentDeep(), 0.95F), grow[i] * 0.75F));
+					Ui.mix(0xE0262630, Ui.withAlpha(Ui.accent(), 0.95F), grow[i] * 0.3F),
+					Ui.mix(0xE0121218, Ui.withAlpha(Ui.accentDeep(), 0.95F), grow[i] * 0.2F));
 			Ui.ring(context, x - r, y - r, r * 2, r * 2, r, grow[i] > 0.5F ? 3 : 1,
 					Ui.mix(0x30FFFFFF, 0xF0FFFFFF, grow[i]));
 
