@@ -54,6 +54,7 @@ public final class ZenConfig {
 		boolean freelookToggle = false;
 		int freelookCamera = 0;
 		int blurStrength = 1;
+		int blurStyle = 0;
 		int healthLook = 0;
 		boolean healthName = true;
 		boolean lootGoodOnly = false;
@@ -651,6 +652,16 @@ public final class ZenConfig {
 
 	public static void setFreelookCamera(int value) {
 		data.freelookCamera = value;
+		save();
+	}
+
+	/** 0 follows the camera, 1 leaves trails. */
+	public static int blurStyle() {
+		return Math.floorMod(data.blurStyle, 2);
+	}
+
+	public static void setBlurStyle(int value) {
+		data.blurStyle = value;
 		save();
 	}
 

@@ -25,6 +25,8 @@ final class Menu {
 					new Group("Fighting", List.of(HEALTH_BARS, HITBOXES, DAMAGE_NUMBERS, REACH, COMBO, HIT_SOUND, HIT_MARKER,
 							ATTACK_COOLDOWN, ITEM_COOLDOWN, TNT_TIMER,
 							FIGHT_RECAP, KILL_EFFECT, NO_TOTEM_ANIMATION)),
+					new Group("Weapons", List.of(CRYSTAL_OPTIMIZER, ANCHOR_OPTIMIZER, MACE_SMASH, PEARL_TRACKER,
+							SHIELD_STATUS, SHIELD_BREAK)),
 					new Group("Warnings", List.of(LOW_ARMOR, LOW_HEALTH, TOTEM_WARNING, TOTEM_POPS, EFFECT_WARNING,
 							BLOCK_COUNT, SATURATION, HEIGHT_LIMIT)))),
 			new Section("Visual", "rendering", "How the game looks", List.of(

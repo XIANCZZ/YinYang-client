@@ -12,8 +12,8 @@ Right Shift opens it. A rail of icons down the left (HUD, PvP, Visuals, Utility,
 ## Features
 - HUD: FPS and graph, ping, CPS, coordinates, keystrokes, compass, minimap (never shows players), armor, potions with time bars, item and potion counts, inventory, pickup log, sprint status, and lines for clock, biome, speed, light, server TPS, lag warning, block looked at, entity count, world border and more
 - Every HUD box: size, background (glass style or none), background colour and opacity, corners, text colour, label on or off; drag and scroll in the HUD editor, right click a box for its settings
-- PvP: health bars (bar, hearts or number), combat hitboxes, damage numbers, reach, combo, hit sounds, hit marker, attack meter, totem and effect warnings, TNT timer, target panel, fight recap, build limit warning, kill effects
-- Visuals: loot beams with item names, custom crosshair, hit colour, small hands, low shield, low fire, motion blur, fullbright, clear weather, sky time, block outline, chunk borders, held item position, no break particles, your own name tag
+- PvP: health bars (bar, hearts or number), combat hitboxes, damage numbers, reach, combo, hit sounds, hit marker, attack meter, totem and effect warnings, TNT timer, target panel, fight recap, build limit warning, kill effects, mace smash damage, pearl tracker, shield status and shield break alert, crystal and anchor optimizers (off until you switch them on; some servers ban them)
+- Visuals: loot beams with item names, custom crosshair, hit colour, small hands, low shield, low fire, motion blur (camera or trail style), fullbright, clear weather, sky time, block outline, chunk borders, held item position, no break particles, your own name tag
 - Utility: toggle sprint and sneak, zoom, freelook (some servers do not allow this), waypoints, shulker peek, name alert, chat time and stacking, auto GG (off until you switch it on), reconnect, copy coordinates, coords guard
 - Speed: calm menus (60 FPS), rest when away (30 FPS), hide far clutter, particle limit. "Max FPS" turns on all four
 - More looks: item physics, side shield, no view bob, no pumpkin blur, no totem flash

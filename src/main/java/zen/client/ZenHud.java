@@ -117,6 +117,7 @@ public final class ZenHud {
 		if (ZenConfig.isOn(Feature.LOW_ARMOR) && !ZenConfig.isOn(Feature.ARMOR)) renderArmorWarning(context, player);
 		if (ZenConfig.isOn(Feature.COMBO)) renderCombo(context);
 		renderCombatAids(context, client, player);
+		WeaponAids.render(context, client, player);
 		renderNotice(context);
 	}
 

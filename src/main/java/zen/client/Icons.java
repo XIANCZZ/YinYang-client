@@ -20,6 +20,12 @@ final class Icons {
 
 	private static Item item(Feature feature) {
 		return switch (feature) {
+			case CRYSTAL_OPTIMIZER -> Items.END_CRYSTAL;
+			case ANCHOR_OPTIMIZER -> Items.RESPAWN_ANCHOR;
+			case MACE_SMASH -> Items.MACE;
+			case PEARL_TRACKER -> Items.ENDER_PEARL;
+			case SHIELD_STATUS -> Items.SHIELD;
+			case SHIELD_BREAK -> Items.IRON_AXE;
 			case MENU_FPS -> Items.PAINTING;
 			case BACKGROUND_FPS -> Items.RED_BED;
 			case FAR_CLUTTER -> Items.BUNDLE;

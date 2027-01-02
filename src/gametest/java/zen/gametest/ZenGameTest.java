@@ -189,6 +189,11 @@ public class ZenGameTest implements FabricClientGameTest {
 			context.takeScreenshot("2n-blur-still");
 			context.runOnClient(client -> client.player.changeLookDirection(250, 0));
 			context.takeScreenshot("2o-blur-turning");
+			if (!zen.client.CameraBlur.usable() || !zen.client.CameraBlur.drawn()) throw new AssertionError("camera blur did not draw");
+			ZenConfig.setBlurStyle(1);
+			context.waitTicks(5);
+			context.takeScreenshot("2o-blur-trail");
+			ZenConfig.setBlurStyle(0);
 			set(Feature.MOTION_BLUR, false);
 
 			// Freelook from the front.
@@ -422,7 +427,51 @@ public class ZenGameTest implements FabricClientGameTest {
 			if (!ZenConfig.loadSetup(0) || ZenConfig.petStyle() != 2) throw new AssertionError("setup not loaded");
 			context.runOnClient(client -> client.options.setPerspective(net.minecraft.client.option.Perspective.FIRST_PERSON));
 
-			// Every menu tab.
+			// A crystal vanishes as you hit it, before the server has answered.
+			set(Feature.CRYSTAL_OPTIMIZER, true);
+			set(Feature.SHIELD_STATUS, true);
+			singleplayer.getServer().runCommand("effect clear @p");
+			// The crystal and anchor really explode on the server, so the player must live through it.
+			singleplayer.getServer().runCommand("effect give @p minecraft:resistance 60 4");
+			singleplayer.getServer().runCommand("execute as @p at @p run tp @s ~ ~ ~ 0 0");
+			singleplayer.getServer().runCommand("execute at @p run summon minecraft:end_crystal ~ ~ ~2.5 {Tags:[\"opt\"]}");
+			context.waitTicks(20);
+			boolean gone = context.computeOnClient(client -> {
+				for (net.minecraft.entity.Entity entity : client.world.getEntities()) {
+					if (entity instanceof net.minecraft.entity.decoration.EndCrystalEntity) {
+						client.interactionManager.attackEntity(client.player, entity);
+						return entity.isRemoved();
+					}
+				}
+				throw new AssertionError("no crystal to hit");
+			});
+			if (!gone) throw new AssertionError("the crystal optimizer did nothing");
+			context.waitTicks(20);
+			set(Feature.CRYSTAL_OPTIMIZER, false);
+
+			// An anchor set off outside the Nether is cleared at once.
+			set(Feature.ANCHOR_OPTIMIZER, true);
+			singleplayer.getServer().runCommand("item replace entity @p weapon.mainhand with minecraft:air");
+			singleplayer.getServer().runCommand("item replace entity @p weapon.offhand with minecraft:shield");
+			singleplayer.getServer().runCommand("execute at @p run setblock ~2 ~ ~ minecraft:respawn_anchor[charges=1]");
+			context.waitTicks(20);
+			context.takeScreenshot("9g-weapons-before");
+			boolean cleared = context.computeOnClient(client -> {
+				net.minecraft.util.math.BlockPos pos = client.player.getBlockPos().add(2, 0, 0);
+				if (!client.world.getBlockState(pos).isOf(net.minecraft.block.Blocks.RESPAWN_ANCHOR)) {
+					throw new AssertionError("no anchor to use");
+				}
+				client.interactionManager.interactBlock(client.player, net.minecraft.util.Hand.MAIN_HAND,
+						new net.minecraft.util.hit.BlockHitResult(net.minecraft.util.math.Vec3d.ofCenter(pos),
+								net.minecraft.util.math.Direction.UP, pos, false));
+				return client.world.getBlockState(pos).isAir();
+			});
+			if (!cleared) throw new AssertionError("the anchor optimizer did nothing");
+			context.waitTicks(20);
+			context.takeScreenshot("9g-weapons-after");
+			set(Feature.ANCHOR_OPTIMIZER, false);
+			set(Feature.SHIELD_STATUS, false);
+
 			for (int tab = 0; tab < ZenScreen.tabCount(); tab++) {
 				ZenScreen.selectTab(tab);
 				context.setScreen(ZenScreen::new);

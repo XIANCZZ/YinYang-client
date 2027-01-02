@@ -144,8 +144,11 @@ final class Settings {
 				if (inWorld()) list.add(new Action("Your saved spots", "Open", waypoints));
 			}
 			case HIT_COLOR -> list.add(new Colors("Colour", () -> Combat.HIT_COLORS, ZenConfig::hitColor, ZenConfig::setHitColor));
-			case MOTION_BLUR -> list.add(new Choice("Strength", new String[]{"Light", "Medium", "Strong", "Max"},
-					ZenConfig::blurStrength, ZenConfig::setBlurStrength));
+			case MOTION_BLUR -> {
+				list.add(new Choice("Style", new String[]{"Camera", "Trail"}, ZenConfig::blurStyle, ZenConfig::setBlurStyle));
+				list.add(new Choice("Strength", new String[]{"Light", "Medium", "Strong", "Max"},
+						ZenConfig::blurStrength, ZenConfig::setBlurStrength));
+			}
 			case CROSSHAIR -> {
 				list.add(new Choice("Shape", new String[]{"Dot", "Plus", "Circle", "Square"}, ZenConfig::crosshairShape,
 						ZenConfig::setCrosshairShape));

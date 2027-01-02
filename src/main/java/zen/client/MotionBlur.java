@@ -18,6 +18,8 @@ public final class MotionBlur {
 	public static void render(ObjectAllocator allocator) {
 		MinecraftClient client = MinecraftClient.getInstance();
 		if (failed || !ZenConfig.isOn(Feature.MOTION_BLUR) || client.world == null) return;
+		// The camera style is drawn earlier, by CameraBlur.
+		if (ZenConfig.blurStyle() == 0 && CameraBlur.usable()) return;
 		try {
 			// One file per strength, so nothing has to be changed while the game runs.
 			PostEffectProcessor blur = client.getShaderLoader().loadPostEffect(
