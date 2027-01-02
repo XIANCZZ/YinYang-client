@@ -99,6 +99,7 @@ final class Icons {
 			case TOGGLE_SPRINT -> Items.GOLDEN_BOOTS;
 			case TOGGLE_SNEAK -> Items.LEATHER_BOOTS;
 			case FREELOOK -> Items.ENDER_EYE;
+			case UI_SOUNDS -> Items.NOTE_BLOCK;
 			case LIQUID_GLASS -> Items.GLASS;
 			case MAIN_MENU -> Items.PAINTING;
 			case LOW_FIRE -> Items.CAMPFIRE;
