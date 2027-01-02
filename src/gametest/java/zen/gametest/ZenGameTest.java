@@ -441,6 +441,13 @@ public class ZenGameTest implements FabricClientGameTest {
 
 			// Each emote, part way through.
 			singleplayer.getServer().runCommand("execute as @p at @p run tp @s ~ ~ ~ 0 0");
+			// Nothing in the way of the camera: no mobs, HUD or cosmetics.
+			singleplayer.getServer().runCommand("kill @e[type=!minecraft:player]");
+			Feature[] worn = java.util.Arrays.stream(new Feature[]{Feature.CAPE, Feature.WINGS, Feature.HALO, Feature.HAT,
+					Feature.TRAIL, Feature.FACE, Feature.PET, Feature.WAYPOINTS}).filter(ZenConfig::isOn).toArray(Feature[]::new);
+			for (Feature feature : worn) set(feature, false);
+			context.runOnClient(client -> client.options.hudHidden = true);
+			context.waitTicks(40);
 			for (zen.client.Emotes.Emote emote : zen.client.Emotes.Emote.values()) {
 				context.runOnClient(client -> zen.client.Emotes.start(emote));
 				context.waitTicks(14);
@@ -448,6 +455,8 @@ public class ZenGameTest implements FabricClientGameTest {
 				context.runOnClient(client -> zen.client.Emotes.stop());
 				context.waitTicks(3);
 			}
+			context.runOnClient(client -> client.options.hudHidden = false);
+			for (Feature feature : worn) set(feature, true);
 			context.setScreen(zen.client.EmoteScreen::new);
 			context.waitTicks(10);
 			context.takeScreenshot("6e-emote-picker");
