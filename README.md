@@ -19,7 +19,7 @@ Right Shift opens it. A rail of icons down the left (HUD, PvP, Visuals, Utility,
 - More looks: item physics, side shield, no view bob, no pumpkin blur, no totem flash
 - Your name and the YinYang logo over your head in third person and freelook (only you see them)
 - Cosmetics (only you see them): cloth capes that swing as you move, flapping wings, halos, hats, faces, pets, movement trails, auras and hit effects, with a live preview; your own cape from `config/zen/cape.png`
-- Five skies of its own (galaxy, aurora, sunset, candy, yin yang) and eight emotes only you see
+- Five skies of its own (galaxy, aurora, sunset, candy, yin yang) and an emote wheel with eight emotes only you see
 - Custom main menu with scenery backgrounds (or your own pictures from `config/zen/backgrounds`) and a "Jump back in" card
 - HUD presets, three setup slots, FPS boost in one tap
 - Works with the Cosmetica mod if you add it

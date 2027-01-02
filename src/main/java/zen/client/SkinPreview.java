@@ -153,6 +153,54 @@ public final class SkinPreview {
 		paint(top);
 	}
 
+	/** Your skin doing an emote, standing with its feet at the given spot. {@code scale} is pixels per block. */
+	static void emote(DrawContext context, double centerX, double feetY, double scale, Emotes.Pose pose) {
+		double radians = Math.toRadians(14) - pose.turn;
+		View view = new View(Math.cos(radians), Math.sin(radians), TILT, centerX, feetY - pose.lift * PIXEL * scale, scale);
+		SkinTextures skin = ownSkin(MinecraftClient.getInstance());
+		Identifier texture = skin.body().texturePath();
+		int arm = skin.model() == PlayerSkinType.SLIM ? 3 : 4;
+		List<Piece> pieces = new ArrayList<>();
+		float[] out = {0, 0, 0.05F};
+		float[] in = {0, 0, -0.05F};
+		posed(context, view, pieces, texture, -4, 24, 8, 8, 8, 0, 0, 32, 0, 0.5,
+				joint(pose.head, 0, 24, pose.upperDown, pose.upperForward));
+		posed(context, view, pieces, texture, -4, 12, 8, 12, 4, 16, 16, 16, 32, 0.25,
+				joint(pose.body, 0, 24, pose.upperDown, pose.upperForward));
+		posed(context, view, pieces, texture, -4 - arm, 12, arm, 12, 4, 40, 16, 40, 32, 0.25,
+				joint(pose.rightArm == null ? out : pose.rightArm, -5, 22, pose.armDown, pose.armForward));
+		posed(context, view, pieces, texture, 4, 12, arm, 12, 4, 32, 48, 48, 48, 0.25,
+				joint(pose.leftArm == null ? in : pose.leftArm, 5, 22, pose.armDown, pose.armForward));
+		posed(context, view, pieces, texture, -4, 0, 4, 12, 4, 0, 16, 0, 32, 0.25, joint(pose.rightLeg, -2, 12, 0, 0));
+		posed(context, view, pieces, texture, 0, 0, 4, 12, 4, 16, 48, 0, 48, 0.25, joint(pose.leftLeg, 2, 12, 0, 0));
+		paint(pieces);
+	}
+
+	/**
+	 * Turns a part about its joint the way the game does. The game's model has down and back as its
+	 * positive directions and this one has up and forward, so two of the angles are reversed.
+	 */
+	private static UnaryOperator<Vec3d> joint(float[] angles, double x, double y, double down, double forward) {
+		double pitch = angles == null ? 0 : angles[0];
+		double yaw = angles == null ? 0 : -angles[1];
+		double roll = angles == null ? 0 : -angles[2];
+		Vec3d pivot = new Vec3d(x * PIXEL, y * PIXEL, 0);
+		Vec3d moved = pivot.add(0, -down * PIXEL, forward * PIXEL);
+		return point -> {
+			Vec3d p = point.subtract(pivot);
+			p = new Vec3d(p.x, p.y * Math.cos(pitch) - p.z * Math.sin(pitch), p.y * Math.sin(pitch) + p.z * Math.cos(pitch));
+			p = new Vec3d(p.x * Math.cos(yaw) + p.z * Math.sin(yaw), p.y, -p.x * Math.sin(yaw) + p.z * Math.cos(yaw));
+			p = new Vec3d(p.x * Math.cos(roll) - p.y * Math.sin(roll), p.x * Math.sin(roll) + p.y * Math.cos(roll), p.z);
+			return p.add(moved);
+		};
+	}
+
+	private static void posed(DrawContext context, View view, List<Piece> pieces, Identifier texture, int left, int bottom,
+							  int w, int h, int d, int u, int v, int outerU, int outerV, double grow, UnaryOperator<Vec3d> pose) {
+		box(context, view, pieces, texture, left, bottom, w, h, d, u, v, 0, pose);
+		box(context, view, pieces, texture, left, bottom, w, h, d, outerU, outerV, grow, pose);
+	}
+
 	/** A straw practice dummy that far in front of you, flushing when it is struck. */
 	private static void dummy(Cosmetics.Surface surface, double z, boolean struck) {
 		int flush = ZenConfig.isOn(Feature.HIT_COLOR) ? Combat.HIT_COLORS[ZenConfig.hitColor()] : 0xFFFF3B3B;
@@ -327,6 +375,8 @@ public final class SkinPreview {
 		face(context, view, pieces, texture, pose, x0, y1, z0, x0, y1, z1, x0, y0, z0, u, v + d, d, h, 0.78F);
 		face(context, view, pieces, texture, pose, x1, y1, z1, x1, y1, z0, x1, y0, z1, u + d + w, v + d, d, h, 0.78F);
 		face(context, view, pieces, texture, pose, x0, y1, z0, x1, y1, z0, x0, y1, z1, u + d, v, w, d, 1.0F);
+		// The underside only shows when a limb is raised.
+		face(context, view, pieces, texture, pose, x0, y0, z1, x1, y0, z1, x0, y0, z0, u + d + w, v, w, d, 0.7F);
 	}
 
 	private static void face(DrawContext context, View view, List<Piece> pieces, Identifier texture, UnaryOperator<Vec3d> pose,

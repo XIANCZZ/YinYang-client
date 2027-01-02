@@ -457,10 +457,23 @@ public class ZenGameTest implements FabricClientGameTest {
 			}
 			context.runOnClient(client -> client.options.hudHidden = false);
 			for (Feature feature : worn) set(feature, true);
+			// The wheel: point at a slot, then click it.
 			context.setScreen(zen.client.EmoteScreen::new);
+			context.waitTicks(15);
+			context.takeScreenshot("6e-wheel-open");
+			int[] slot = context.computeOnClient(client -> {
+				double[] middle = ((zen.client.EmoteScreen) client.currentScreen).slotCenter(3);
+				double scale = client.getWindow().getScaleFactor();
+				return new int[]{(int) (middle[0] * scale), (int) (middle[1] * scale)};
+			});
+			context.getInput().setCursorPos(slot[0], slot[1]);
 			context.waitTicks(10);
-			context.takeScreenshot("6e-emote-picker");
-			context.setScreen(() -> null);
+			context.takeScreenshot("6e-wheel-pointing");
+			click(context, slot, org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT);
+			if (context.computeOnClient(client -> zen.client.Emotes.current()) != zen.client.Emotes.Emote.values()[3]) {
+				throw new AssertionError("the wheel did not start the emote");
+			}
+			context.runOnClient(client -> zen.client.Emotes.stop());
 
 			// A crystal vanishes as you hit it, before the server has answered.
 			set(Feature.CRYSTAL_OPTIMIZER, true);
