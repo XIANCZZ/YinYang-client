@@ -1,5 +1,6 @@
 Parts of Zen come from Velo Client (https://github.com/velo345/velo-client):
-the menu layout, the line icons, the cape cloth physics and the wingbeat curve.
+the menu layout, the line icons, the cape cloth physics, the wingbeat curve,
+the interface sounds (assets/zen/sounds/ui) and the idea of the HUD editor's side panel.
 
 MIT License
 

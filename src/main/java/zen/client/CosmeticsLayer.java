@@ -108,10 +108,14 @@ final class CosmeticsLayer extends FeatureRenderer<PlayerEntityRenderState, Play
 		if (ZenConfig.isOn(Feature.FACE)) Cosmetics.face(lit, head, ZenConfig.faceStyle());
 		if (ZenConfig.isOn(Feature.PET)) Cosmetics.pet(lit, body, ZenConfig.petStyle());
 
-		submit(matrices, queue, RenderLayers.entityCutoutNoCull(white()), solid, light);
-		submit(matrices, queue, RenderLayers.entityTranslucent(white()), sheer, light);
-		submit(matrices, queue, RenderLayers.entityTranslucent(white()), glow, LightmapTextureManager.MAX_LIGHT_COORDINATE);
-		if (!cape.isEmpty()) submit(matrices, queue, RenderLayers.entityCutoutNoCull(CapeArt.worn(ZenConfig.capeStyle())), cape, light);
+		// The game lights the back of a piece as if it faced the other way, which would turn half of them dark. Solid
+		// pieces are therefore drawn both ways round on a layer that only shows fronts.
+		submit(matrices, queue, RenderLayers.entityCutout(white()), solid, light, false);
+		submit(matrices, queue, RenderLayers.entityTranslucent(white()), sheer, light, true);
+		submit(matrices, queue, RenderLayers.entityTranslucent(white()), glow, LightmapTextureManager.MAX_LIGHT_COORDINATE, true);
+		if (!cape.isEmpty()) {
+			submit(matrices, queue, RenderLayers.entityCutout(CapeArt.worn(ZenConfig.capeStyle())), cape, light, false);
+		}
 	}
 
 	/** A place in the world as the player model measures it. */
@@ -121,17 +125,35 @@ final class CosmeticsLayer extends FeatureRenderer<PlayerEntityRenderState, Play
 				(float) (from.dotProduct(behind) / MODEL_SCALE));
 	}
 
+	/** {@code turn} draws each piece once, facing the camera; otherwise both ways round. */
 	private static void submit(MatrixStack matrices, OrderedRenderCommandQueue queue, RenderLayer layer, List<Quad> quads,
-							   int light) {
+							   int light, boolean turn) {
 		if (quads.isEmpty()) return;
 		queue.submitCustom(matrices, layer, (entry, consumer) -> {
 			for (Quad quad : quads) {
-				vertex(consumer, entry, quad.a(), quad.u0(), quad.v0(), quad.color(), light);
-				vertex(consumer, entry, quad.b(), quad.u1(), quad.v0(), quad.color(), light);
-				vertex(consumer, entry, quad.c(), quad.u1(), quad.v1(), quad.color(), light);
-				vertex(consumer, entry, quad.d(), quad.u0(), quad.v1(), quad.color(), light);
+				if (!turn || facesCamera(entry, quad)) {
+					vertex(consumer, entry, quad.a(), quad.u0(), quad.v0(), quad.color(), light);
+					vertex(consumer, entry, quad.b(), quad.u1(), quad.v0(), quad.color(), light);
+					vertex(consumer, entry, quad.c(), quad.u1(), quad.v1(), quad.color(), light);
+					vertex(consumer, entry, quad.d(), quad.u0(), quad.v1(), quad.color(), light);
+				}
+				if (!turn || !facesCamera(entry, quad)) {
+					vertex(consumer, entry, quad.d(), quad.u0(), quad.v1(), quad.color(), light);
+					vertex(consumer, entry, quad.c(), quad.u1(), quad.v1(), quad.color(), light);
+					vertex(consumer, entry, quad.b(), quad.u1(), quad.v0(), quad.color(), light);
+					vertex(consumer, entry, quad.a(), quad.u0(), quad.v0(), quad.color(), light);
+				}
 			}
 		});
+	}
+
+	/** Positions here are measured from the camera, so the way a piece winds shows which side it turns to us. */
+	private static boolean facesCamera(MatrixStack.Entry entry, Quad quad) {
+		Vector3f a = entry.getPositionMatrix().transformPosition(quad.a(), new Vector3f());
+		Vector3f b = entry.getPositionMatrix().transformPosition(quad.b(), new Vector3f());
+		Vector3f c = entry.getPositionMatrix().transformPosition(quad.c(), new Vector3f());
+		Vector3f d = entry.getPositionMatrix().transformPosition(quad.d(), new Vector3f());
+		return new Vector3f(c).sub(a).cross(new Vector3f(d).sub(b)).dot(a) < 0;
 	}
 
 	private static void vertex(VertexConsumer consumer, MatrixStack.Entry entry, Vector3f at, float u, float v, int color,

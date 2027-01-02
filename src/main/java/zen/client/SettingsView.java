@@ -79,7 +79,9 @@ final class SettingsView {
 		}
 		double cx = controlX(x, width);
 		double cw = controlWidth(width);
-		Ui.draw(context, Ui.fit(row.label(), false, 0.8F, cx - x - 10), x + 7, y + 5, Ui.TEXT, false, 0.8F);
+		// Long names shrink a little before they are cut, for narrow panels.
+		float scale = Math.clamp((float) ((cx - x - 10) / Math.max(1.0F, Ui.width(row.label(), false, 1.0F))), 0.62F, 0.8F);
+		Ui.draw(context, Ui.fit(row.label(), false, scale, cx - x - 10), x + 7, y + 5, Ui.TEXT, false, scale);
 
 		switch (row) {
 			case Settings.Toggle toggle -> Ui.toggle(context, x + width - 27, y + 3, 22, 11,
@@ -168,6 +170,7 @@ final class SettingsView {
 			if (Ui.inside(mouseX, mouseY, x + (i % tiles.across()) * (wide + 3), y + (i / tiles.across()) * (tiles.tile() + 3),
 					wide, tiles.tile())) {
 				tiles.choose().accept(i);
+				UiSounds.click();
 				return;
 			}
 		}
@@ -177,7 +180,11 @@ final class SettingsView {
 		double cx = controlX(x, width);
 		double cw = controlWidth(width);
 		switch (row) {
-			case Settings.Toggle toggle -> toggle.set().accept(!toggle.get().getAsBoolean());
+			case Settings.Toggle toggle -> {
+				boolean on = !toggle.get().getAsBoolean();
+				toggle.set().accept(on);
+				UiSounds.toggle(on);
+			}
 			case Settings.Slider slider -> {
 				if (mouseX >= cx - 6 && mouseX <= cx + cw - 24) {
 					slide(slider, x, width, mouseX);
@@ -190,7 +197,9 @@ final class SettingsView {
 					// The left arrow goes back; anywhere else goes on.
 					int step = mouseX >= cx && mouseX < cx + cw / 3 ? -1 : 1;
 					choice.choose().accept(Math.floorMod(choice.selected().getAsInt() + step, count));
+					UiSounds.click();
 				} else if (mouseX >= cx && mouseX < cx + cw) {
+					UiSounds.click();
 					choice.choose().accept((int) Math.clamp((mouseX - cx) / (cw / count), 0, count - 1));
 				}
 			}
@@ -200,12 +209,19 @@ final class SettingsView {
 				double pitch = dotPitch(count, cw, size);
 				double left = x + width - 6 - (pitch * (count - 1) + size);
 				int index = (int) Math.floor((mouseX - left + (pitch - size) / 2) / pitch);
-				if (index >= 0 && index < count) colors.choose().accept(index);
+				if (index >= 0 && index < count) {
+					colors.choose().accept(index);
+					UiSounds.click();
+				}
 			}
 			case Settings.Key key -> {
+				UiSounds.click();
 				return new Hit(null, key);
 			}
-			case Settings.Action action -> action.run().run();
+			case Settings.Action action -> {
+				UiSounds.click();
+				action.run().run();
+			}
 			default -> {
 			}
 		}
@@ -214,6 +230,8 @@ final class SettingsView {
 
 	static void slide(Settings.Slider slider, double x, double width, double mouseX) {
 		double track = controlWidth(width) - 32;
+		double before = slider.fraction().getAsDouble();
 		slider.set().accept(Math.clamp((mouseX - controlX(x, width) - 4) / (track - 8), 0.0, 1.0));
+		if (Math.abs(slider.fraction().getAsDouble() - before) > 0.005) UiSounds.slider();
 	}
 }

@@ -410,13 +410,17 @@ public final class Cosmetics {
 				x = BEND * Math.cos(inner) + (out - BEND) * Math.cos(outer);
 				z = BEND * Math.sin(inner) + (out - BEND) * Math.sin(outer);
 			}
-			double size = ZenConfig.wingSize();
+			double size = ZenConfig.wingSize() * wingGrow;
 			return body.at(side * (0.07 + x * size), 1.28 + (up + out * lift) * size, 0.21 + layer + z * size * 0.7);
 		}
 	}
 
+	/** Dragon wings are drawn bigger than the rest. */
+	private static double wingGrow = 1;
+
 	static void wings(Surface target, Frame body, int style, double speed, double time) {
 		surface = target;
+		wingGrow = style == 8 || style == 9 ? 1.22 : 1;
 		// A slow beat, deeper while you are moving.
 		double deep = 1 + Math.min(speed, 7) / 14;
 		double beat = time * 2.7;

@@ -116,7 +116,8 @@ public final class Ui {
 	}
 
 	public static float approach(float current, float target, float seconds, float speed) {
-		return current + (target - current) * Math.min(1.0F, seconds * speed);
+		// The same curve at every frame rate: quick off the mark, soft on arrival.
+		return target + (current - target) * (float) Math.exp(-speed * seconds);
 	}
 
 	public static boolean inside(double mouseX, double mouseY, double x, double y, double width, double height) {

@@ -230,6 +230,13 @@ final class Settings {
 		return list;
 	}
 
+	/** The look rows of one box, for the HUD editor's panel. */
+	static List<Setting> box(HudBox box) {
+		List<Setting> list = new ArrayList<>();
+		look(list, box, null);
+		return list;
+	}
+
 	/** The rows every HUD box has. */
 	private static void look(List<Setting> list, HudBox box, Runnable move) {
 		list.add(new Header("Look on screen"));
@@ -253,9 +260,9 @@ final class Settings {
 			ZenConfig.setBoxGlass(box, index == 0 ? -1 : ZenConfig.STYLE_CODES[index - 1]);
 			ZenConfig.save();
 		}));
-		list.add(new Colors("Background colour", ZenConfig::panelColors, () -> ZenConfig.boxColorChoice(box),
+		list.add(new Colors("Colour", ZenConfig::panelColors, () -> ZenConfig.boxColorChoice(box),
 				index -> ZenConfig.setBoxColor(box, index)));
-		list.add(slider("Background strength", 0.0, 1.0, () -> ZenConfig.boxOpacity(box),
+		list.add(slider("Strength", 0.0, 1.0, () -> ZenConfig.boxOpacity(box),
 				value -> ZenConfig.setBoxOpacity(box, value), () -> percent(ZenConfig.boxOpacity(box))));
 		list.add(slider("Size", ZenConfig.MIN_SCALE, ZenConfig.MAX_SCALE, () -> ZenConfig.boxScale(box),
 				value -> ZenConfig.setBoxScale(box, value), () -> percent(ZenConfig.boxScale(box))));
@@ -266,8 +273,8 @@ final class Settings {
 		if (box.isText() && box != HudBox.SPRINT) {
 			list.add(new Toggle("Show label", () -> ZenConfig.boxLabel(box), on -> ZenConfig.setBoxLabel(box, on)));
 		}
-		if (inWorld()) list.add(new Action("Position", "Move", move));
-		list.add(new Action("Give all boxes this look", "Apply", () -> {
+		if (move != null && inWorld()) list.add(new Action("Position", "Move", move));
+		list.add(new Action("Copy to all", "Apply", () -> {
 			ZenConfig.copyBoxLook(box);
 			ZenHud.notice("Look copied to every box");
 		}));
@@ -292,7 +299,7 @@ final class Settings {
 					label(context, Styles.BACKGROUNDS[index], x, y, width, height);
 				}));
 		list.add(new Choice("Scene", Scenery.NAMES,
-				() -> ZenConfig.background() == Backdrop.SCENERY ? ZenConfig.scene() : -1, ZenConfig::setScene));
+				ZenConfig::scene, ZenConfig::setScene));
 		list.add(new Action("Your own picture: put it here", "Open",
 				() -> net.minecraft.util.Util.getOperatingSystem().open(Scenery.makeFolder())));
 		list.add(new Colors("Plain colour", () -> ZenConfig.BACKGROUND_COLORS,
@@ -358,6 +365,10 @@ final class Settings {
 			ZenConfig.resetPositions();
 			ZenHud.notice("HUD reset");
 		}));
+
+		list.add(new Header("Sound"));
+		list.add(module("Interface sounds", Feature.UI_SOUNDS));
+		list.add(slider("Volume", 0.0, 1.0, ZenConfig::uiVolume, ZenConfig::setUiVolume, () -> percent(ZenConfig.uiVolume())));
 
 		list.add(new Header("Keys"));
 		for (Keys.Own own : Keys.own()) {

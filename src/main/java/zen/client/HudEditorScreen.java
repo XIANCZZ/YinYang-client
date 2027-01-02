@@ -5,6 +5,7 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.input.KeyInput;
 import net.minecraft.text.Text;
+import org.joml.Matrix3x2fStack;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
@@ -13,18 +14,28 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Everything about the HUD in one place: drag boxes (they line up with each other and the screen),
- * pull the corner or scroll to resize, nudge with the arrow keys, and change the selected box's
- * background from the bar in the middle. "Add or remove" switches boxes on and off.
+ * Move and dress the HUD. Drag boxes (they line up with each other and the screen), pull the corner
+ * or scroll to resize and nudge with the arrow keys. The small button in the middle slides out a side
+ * panel that lists every box, switches it on or off and holds the look of the one you picked. The
+ * panel follows an idea from Velo Client (MIT, see assets/zen/licenses).
  */
 public class HudEditorScreen extends Screen {
 	/** How near a line must be before a box jumps to it. */
 	private static final int SNAP = 4;
-	private static final int BUTTON = 16;
-	private static final double HANDLE = 7;
+	/** How far outside a box a press still picks it, so thin lines are easy to hit. */
+	private static final double REACH = 4;
+	private static final double HANDLE = 8;
+	private static final double ROW = 18;
+	private static final double GROUP = 14;
+	private static final double MARGIN = 6;
+	private static final double HEAD = 24;
+	private static final double FOOT = 24;
 
-	private final Map<String, Float> hover = new HashMap<>();
+	private final Map<String, Float> anim = new HashMap<>();
+	private final Scroller scroller = new Scroller();
 	private long lastFrame = System.nanoTime();
+	private float seconds;
+	private float appear;
 
 	private HudBox selected;
 	private HudBox dragging;
@@ -39,10 +50,32 @@ public class HudEditorScreen extends Screen {
 	/** The lines the box being dragged sits on, or -1. */
 	private double guideX = -1;
 	private double guideY = -1;
-	/** Showing the list of boxes to switch on and off. */
-	private boolean adding;
+
+	/** Whether the side panel is out, and how far it has slid, 0 to 1. */
+	private boolean open;
+	private float slid;
+	private boolean left = ZenConfig.editorLeft();
+	/** The box whose look the panel shows, or null for the list of boxes. */
+	private HudBox detail;
+	private float turned = 1;
+	private Settings.Slider sliding;
+	/** A press in the panel is a tap unless the pointer moves, in which case it scrolls. */
+	private boolean panelPressed;
+	private boolean swiped;
+	private float pressScroll;
+	/** The highlight that travels from box to box. */
+	private double[] halo;
 
 	private record Button(String label, double x, double y, double width, boolean primary, Runnable action) {
+		static final double TALL = 16;
+
+		boolean holds(double mouseX, double mouseY) {
+			return Ui.inside(mouseX, mouseY, x, y, width, TALL);
+		}
+	}
+
+	/** One line of the panel's list: a group title when the box is null. */
+	private record Item(String title, HudBox box, double y) {
 	}
 
 	public HudEditorScreen() {
@@ -61,73 +94,65 @@ public class HudEditorScreen extends Screen {
 		return list;
 	}
 
-	// ------------------------------------------------------------ the bar in the middle
-
-	private double barY() {
-		return height / 2.0 - 2;
+	private float ease(String key, boolean target, float speed) {
+		float value = Ui.approach(anim.getOrDefault(key, 0.0F), target ? 1.0F : 0.0F, seconds, speed);
+		anim.put(key, value);
+		return value;
 	}
 
-	/** One row of buttons, centred. Widths are given; the labels and actions go with them. */
-	private void row(List<Button> into, double y, double[] widths, String[] labels, Runnable[] actions, String primary) {
-		double total = -3;
-		for (double width : widths) total += width + 3;
-		double x = width / 2.0 - total / 2;
-		for (int i = 0; i < widths.length; i++) {
-			into.add(new Button(labels[i], x, y, widths[i], labels[i].equals(primary), actions[i]));
-			x += widths[i] + 3;
+	private static float smooth(float t) {
+		float back = 1 - t;
+		return 1 - back * back * back;
+	}
+
+	// ------------------------------------------------------------ picking
+
+	private static double gap(double[] at, double x, double y) {
+		double dx = Math.max(0, Math.max(at[0] - x, x - at[0] - at[2]));
+		double dy = Math.max(0, Math.max(at[1] - y, y - at[1] - at[3]));
+		return Math.hypot(dx, dy);
+	}
+
+	/**
+	 * The box under the pointer. Where boxes overlap the smallest wins, so nothing hides behind a
+	 * bigger one; just outside a box, the nearest one counts.
+	 */
+	private HudBox boxAt(double mouseX, double mouseY) {
+		HudBox best = null;
+		double bestGap = REACH;
+		double bestArea = Double.MAX_VALUE;
+		for (HudBox box : boxes()) {
+			double[] at = box.bounds(width, height);
+			double gap = gap(at, mouseX, mouseY);
+			double area = at[2] * at[3];
+			if (gap < bestGap || gap == bestGap && area <= bestArea) {
+				best = box;
+				bestGap = gap;
+				bestArea = area;
+			}
 		}
+		return best;
 	}
 
-	private List<Button> buttons() {
-		List<Button> list = new ArrayList<>();
-		if (adding) return list;
-		double y = barY();
-		HudBox box = selected;
-		if (box == null) {
-			row(list, y, new double[]{84, 62, 52}, new String[]{"Add or remove", "Reset all", "Done"},
-					new Runnable[]{() -> adding = true, ZenConfig::resetPositions, this::close}, "Done");
-			return list;
-		}
-		String look = ZenConfig.STYLE_NAMES[ZenConfig.styleIndex(ZenConfig.boxGlass(box))];
-		row(list, y, new double[]{44, 44, 78, 44, 44}, new String[]{"Size \u2212", "Size +", "BG: " + look, "Fade +", "Fade \u2212"},
-				new Runnable[]{() -> resize(box, -0.1), () -> resize(box, 0.1), () -> nextStyle(box), () -> fade(box, -0.1),
-						() -> fade(box, 0.1)}, "");
-		row(list, y + BUTTON + 3, new double[]{50, 50, 36, 50, 50}, new String[]{"Colour", "Settings", "Hide", "Reset", "Done"},
-				new Runnable[]{() -> nextColour(box), () -> settings(box), () -> hide(box), () -> ZenConfig.resetBox(box), this::close},
-				"Done");
-		return list;
-	}
+	// ------------------------------------------------------------ changes
 
 	private void resize(HudBox box, double by) {
 		ZenConfig.setBoxScale(box, ZenConfig.boxScale(box) + by);
 		ZenConfig.save();
-	}
-
-	private void fade(HudBox box, double by) {
-		ZenConfig.setBoxOpacity(box, ZenConfig.boxOpacity(box) + by);
-		ZenConfig.save();
-	}
-
-	private void nextStyle(HudBox box) {
-		int next = (ZenConfig.styleIndex(ZenConfig.boxGlass(box)) + 1) % ZenConfig.STYLE_CODES.length;
-		ZenConfig.setBoxGlass(box, ZenConfig.STYLE_CODES[next]);
-		ZenConfig.save();
-	}
-
-	private void nextColour(HudBox box) {
-		int own = ZenConfig.boxColorChoice(box);
-		ZenConfig.setBoxColor(box, (Math.max(0, own) + 1) % ZenConfig.panelColors().length);
-	}
-
-	private void hide(HudBox box) {
-		show(box, false);
-		selected = null;
+		UiSounds.slider();
 	}
 
 	private static void show(HudBox box, boolean on) {
 		ZenConfig.set(box.feature, on);
 		if (box == HudBox.ITEMS) ZenConfig.set(Feature.POTION_COUNT, on);
 		ZenConfig.save();
+		UiSounds.toggle(on);
+	}
+
+	private void hide(HudBox box) {
+		show(box, false);
+		if (selected == box) selected = null;
+		if (detail == box) look(null);
 	}
 
 	private void settings(HudBox box) {
@@ -136,54 +161,156 @@ public class HudEditorScreen extends Screen {
 		client.setScreen(new ZenScreen());
 	}
 
-	// ------------------------------------------------------------ the list of boxes
+	private void openPanel(HudBox box) {
+		if (!open) UiSounds.expand();
+		open = true;
+		look(box);
+	}
 
-	/** Every box that could be on screen. */
-	private static List<HudBox> all() {
-		List<HudBox> list = new ArrayList<>();
-		for (HudBox box : HudBox.values()) {
-			if (!box.replaced()) list.add(box);
+	private void closePanel() {
+		if (open) UiSounds.collapse();
+		open = false;
+		sliding = null;
+		panelPressed = false;
+	}
+
+	/** Shows a box's look in the panel, or the list when null. */
+	private void look(HudBox box) {
+		if (detail == box) return;
+		detail = box;
+		turned = 0;
+		sliding = null;
+		scroller.jump(0);
+	}
+
+	/** Picks a box and, if the panel would cover it, sends the panel to the other side. */
+	private void pick(HudBox box) {
+		selected = box;
+		if (open) look(box);
+		if (box == null || !open) return;
+		double[] at = box.bounds(width, height);
+		boolean covered = left ? at[0] < panelWidth() + MARGIN : at[0] + at[2] > width - panelWidth() - MARGIN;
+		if (covered) {
+			left = at[0] + at[2] / 2 >= width / 2.0;
+			slid = 0;
 		}
+	}
+
+	// ------------------------------------------------------------ the panel's places
+
+	private double panelWidth() {
+		return Math.clamp(width * 0.40, 150, 196);
+	}
+
+	private double panelX() {
+		double wide = panelWidth();
+		double hidden = (1 - smooth(slid)) * (wide + MARGIN + 4);
+		return left ? MARGIN - hidden : width - wide - MARGIN + hidden;
+	}
+
+	private double listTop() {
+		return MARGIN + HEAD;
+	}
+
+	private double listBottom() {
+		return height - MARGIN - FOOT;
+	}
+
+	private double innerX() {
+		return panelX() + 6;
+	}
+
+	private double innerWidth() {
+		return panelWidth() - 14;
+	}
+
+	private boolean overPanel(double mouseX, double mouseY) {
+		return open && Ui.inside(mouseX, mouseY, panelX(), MARGIN, panelWidth(), height - 2 * MARGIN);
+	}
+
+	private List<Item> items() {
+		List<Item> items = new ArrayList<>();
+		double y = 0;
+		for (boolean text : new boolean[]{false, true}) {
+			items.add(new Item(text ? "Text lines" : "Panels", null, y));
+			y += GROUP;
+			for (HudBox box : HudBox.values()) {
+				if (box.replaced() || (box.stack >= 0) != text) continue;
+				items.add(new Item(null, box, y));
+				y += ROW + 2;
+			}
+			y += 3;
+		}
+		return items;
+	}
+
+	private List<Settings.Setting> rows() {
+		List<Settings.Setting> rows = Settings.box(detail);
+		HudBox box = detail;
+		rows.add(new Settings.Action("All module settings", "Open", () -> settings(box)));
+		return rows;
+	}
+
+	private float maxScroll() {
+		double content;
+		if (detail == null) {
+			List<Item> items = items();
+			content = items.get(items.size() - 1).y() + ROW;
+		} else {
+			content = SettingsView.height(rows());
+		}
+		return (float) Math.max(0, content - (listBottom() - listTop()));
+	}
+
+	private List<Button> panelButtons() {
+		List<Button> list = new ArrayList<>();
+		double x = panelX();
+		double wide = panelWidth();
+		list.add(new Button("\u00D7", x + wide - 22, MARGIN + 4, 16, false, this::closePanel));
+		list.add(new Button("\u21C4", x + wide - 41, MARGIN + 4, 16, false, () -> {
+			left = !left;
+			ZenConfig.setEditorLeft(left);
+			slid = 0;
+			UiSounds.tab();
+		}));
+		if (detail != null) {
+			list.add(new Button("\u2039", x + 6, MARGIN + 4, 16, false, () -> {
+				look(null);
+				selected = null;
+				UiSounds.back();
+			}));
+		}
+		double y = height - MARGIN - FOOT + 4;
+		double half = (wide - 16) / 2;
+		HudBox box = detail;
+		if (box == null) {
+			list.add(new Button("Reset all", x + 6, y, half, false, () -> {
+				ZenConfig.resetPositions();
+				UiSounds.click();
+			}));
+		} else {
+			list.add(new Button(box.enabled() ? "Hide" : "Show", x + 6, y, half, false, () -> show(box, !box.enabled())));
+		}
+		list.add(new Button("Done", x + 10 + half, y, half, true, this::close));
 		return list;
 	}
 
-	private int columns() {
-		return Math.clamp((width - 20) / 90, 3, 5);
-	}
-
-	/** Left, top, width and height of a chip in the list. */
-	private double[] chip(int index) {
-		int columns = columns();
-		int rows = (all().size() + columns - 1) / columns;
-		double wide = Math.min(86, (width - 20.0) / columns - 3);
-		double tall = Math.min(15, (height - 60.0) / rows - 2);
-		double left = width / 2.0 - (columns * (wide + 3) - 3) / 2;
-		double top = height / 2.0 - (rows * (tall + 2)) / 2 + 8;
-		return new double[]{left + (index % columns) * (wide + 3), top + (index / columns) * (tall + 2), wide, tall};
-	}
-
-	private Button addingDone() {
-		double[] last = chip(all().size() - 1);
-		return new Button("Back", width / 2.0 - 30, Math.min(height - BUTTON - 2, last[1] + last[3] + 5), 60, true,
-				() -> adding = false);
-	}
-
-	private void drawList(DrawContext context, int mouseX, int mouseY) {
-		context.fill(0, 0, width, height, 0xC0080808);
-		List<HudBox> list = all();
-		Ui.drawCentered(context, "Click to add or remove", width / 2.0, chip(0)[1] - 14, Ui.TEXT, true, 1.0F);
-		for (int i = 0; i < list.size(); i++) {
-			HudBox box = list.get(i);
-			double[] at = chip(i);
-			boolean on = box.enabled();
-			boolean over = Ui.inside(mouseX, mouseY, at[0], at[1], at[2], at[3]);
-			if (on) Ui.rrect(context, at[0], at[1], at[2], at[3], 4, Ui.accent(), Ui.accentDeep());
-			else Ui.rrect(context, at[0], at[1], at[2], at[3], 4, Ui.withAlpha(0xFFFFFF, over ? 0.20F : 0.09F));
-			float scale = (float) Math.clamp((at[2] - 5) / Math.max(1.0F, Ui.width(box.label, true, 1.0F)), 0.5, 0.72);
-			Ui.drawCentered(context, Ui.fit(box.label, true, scale, at[2] - 3), at[0] + at[2] / 2, at[1] + (at[3] - 9 * scale) / 2 + 0.4,
-					on ? 0xFF101010 : Ui.TEXT, true, scale);
+	/** The small buttons in the middle of the screen, there while the panel is away. */
+	private List<Button> middleButtons() {
+		List<Button> list = new ArrayList<>();
+		if (open) return list;
+		double y = height / 2.0 + 12;
+		HudBox box = selected;
+		double total = 74 + 4 + 44 + (box == null ? 0 : 4 + 52);
+		double x = width / 2.0 - total / 2;
+		list.add(new Button("\u262F  Modules", x, y, 74, false, () -> openPanel(null)));
+		x += 78;
+		if (box != null) {
+			list.add(new Button("Options", x, y, 52, false, () -> openPanel(box)));
+			x += 56;
 		}
-		button(context, addingDone(), mouseX, mouseY);
+		list.add(new Button("Done", x, y, 44, true, this::close));
+		return list;
 	}
 
 	// ------------------------------------------------------------ drawing
@@ -198,13 +325,23 @@ public class HudEditorScreen extends Screen {
 	public void render(DrawContext context, int mouseX, int mouseY, float deltaTicks) {
 		super.render(context, mouseX, mouseY, deltaTicks);
 		long now = System.nanoTime();
-		float seconds = Math.min(0.1F, (now - lastFrame) / 1.0e9F);
+		seconds = Math.min(0.1F, (now - lastFrame) / 1.0e9F);
 		lastFrame = now;
-		if (adding) {
-			drawList(context, mouseX, mouseY);
-			return;
-		}
+		appear = Math.min(1.0F, appear + seconds * 5);
+		slid = Math.clamp(slid + (open ? seconds : -seconds) * 4.5F, 0.0F, 1.0F);
+		turned = Math.min(1.0F, turned + seconds * 6);
 
+		Ui.setAlpha(smooth(appear));
+		try {
+			drawBoxes(context, mouseX, mouseY);
+			if (slid < 1) drawMiddle(context, mouseX, mouseY);
+			if (slid > 0) drawPanel(context, mouseX, mouseY);
+		} finally {
+			Ui.setAlpha(1.0F);
+		}
+	}
+
+	private void drawBoxes(DrawContext context, int mouseX, int mouseY) {
 		int accent = Ui.accent();
 		int deep = Ui.accentDeep();
 
@@ -212,131 +349,304 @@ public class HudEditorScreen extends Screen {
 		if (guideX >= 0) Ui.rrect(context, guideX - 0.5, 0, 1, height, 0, Ui.withAlpha(accent, 0.6F));
 		if (guideY >= 0) Ui.rrect(context, 0, guideY - 0.5, width, 1, 0, Ui.withAlpha(accent, 0.6F));
 
-		HudBox named = null;
+		boolean onPanel = overPanel(mouseX, mouseY);
+		HudBox under = dragging != null ? dragging : onPanel ? hoveredRow(mouseX, mouseY) : boxAt(mouseX, mouseY);
+		if (under != null && !under.enabled()) under = null;
+
 		for (HudBox box : boxes()) {
 			double[] at = box.bounds(width, height);
 			boolean chosen = box == selected;
-			boolean over = dragging == null && Ui.inside(mouseX, mouseY, at[0], at[1], at[2], at[3]);
-			float glow = Ui.approach(hover.getOrDefault(box.name(), 0.0F), over || chosen || box == dragging ? 1.0F : 0.0F, seconds, 16);
-			hover.put(box.name(), glow);
-			Ui.rrect(context, at[0] - 1, at[1] - 1, at[2] + 2, at[3] + 2, 4, Ui.withAlpha(accent, 0.06F + 0.16F * glow));
-			Ui.ring(context, at[0] - 1, at[1] - 1, at[2] + 2, at[3] + 2, 4, chosen ? 2 : 1, Ui.withAlpha(accent, 0.3F + 0.6F * glow));
-			if (over || box == dragging || chosen && named == null) named = box;
+			float glow = ease("box" + box.name(), box == under || chosen, 16);
+			double grow = 1 + glow;
+			Ui.rrect(context, at[0] - grow, at[1] - grow, at[2] + 2 * grow, at[3] + 2 * grow, 4,
+					Ui.withAlpha(accent, 0.05F + 0.13F * glow));
+			Ui.ring(context, at[0] - grow, at[1] - grow, at[2] + 2 * grow, at[3] + 2 * grow, 4, 1,
+					Ui.withAlpha(accent, 0.22F + 0.45F * glow));
 			// A box with nothing in it yet says what it is for.
-			else if (!box.shownNow()) {
+			if (!box.shownNow() && box != under) {
 				Ui.drawCentered(context, box.label, at[0] + at[2] / 2, at[1] + at[3] / 2 - 3.5, Ui.MUTED, true, 0.7F);
 			}
 		}
 
-		// The corner you can pull.
 		if (selected != null && selected.enabled()) {
+			double[] at = selected.bounds(width, height);
+			if (halo == null) halo = at.clone();
+			// It flies to a newly picked box, then sticks to it while you drag.
+			for (int i = 0; i < 4; i++) {
+				halo[i] = dragging != null || resizing != null ? at[i] : at[i] + (halo[i] - at[i]) * Math.exp(-22 * seconds);
+			}
+			Ui.ring(context, halo[0] - 3, halo[1] - 3, halo[2] + 6, halo[3] + 6, 5, 2, Ui.withAlpha(accent, 0.95F));
+
 			double[] corner = corner(selected);
-			Ui.rrect(context, corner[0], corner[1], HANDLE, HANDLE, HANDLE / 2, 0xFFFFFFFF);
-			Ui.ring(context, corner[0], corner[1], HANDLE, HANDLE, HANDLE / 2, 1, 0xFF101010);
+			float big = ease("handle", resizing != null || onHandle(mouseX, mouseY), 18);
+			Ui.rrect(context, corner[0] - big, corner[1] - big, HANDLE + 2 * big, HANDLE + 2 * big, HANDLE, 0xFFFFFFFF);
+			Ui.ring(context, corner[0] - big, corner[1] - big, HANDLE + 2 * big, HANDLE + 2 * big, HANDLE, 1, 0xFF101010);
+
+			double[] cross = cross(selected);
+			float over = ease("cross", Ui.inside(mouseX, mouseY, cross[0], cross[1], HANDLE + 1, HANDLE + 1), 18);
+			Ui.rrect(context, cross[0], cross[1], HANDLE + 1, HANDLE + 1, HANDLE, Ui.mix(0xF0222222, 0xFFFF5566, over));
+			Ui.ring(context, cross[0], cross[1], HANDLE + 1, HANDLE + 1, HANDLE, 1, 0x70FFFFFF);
+			Ui.drawCentered(context, "\u00D7", cross[0] + (HANDLE + 1) / 2, cross[1] + 0.6, 0xFFFFFFFF, true, 0.85F);
+		} else {
+			halo = null;
 		}
 
 		// Only the box you are on is named, so the labels never pile up.
-		if (named != null) {
+		HudBox named = under != null ? under : selected;
+		if (named != null && named.enabled()) {
 			double[] at = named.bounds(width, height);
-			double wide = Ui.width(named.label, true, 0.78F) + 12;
+			String label = named.label + "  " + Math.round(ZenConfig.boxScale(named) * 100) + "%";
+			double wide = Ui.width(label, true, 0.74F) + 12;
 			double x = Math.clamp(at[0] + (at[2] - wide) / 2, 2, width - wide - 2);
-			double y = at[1] >= 16 ? at[1] - 15 : at[1] + at[3] + 3;
+			double y = at[1] >= 18 ? at[1] - 17 : at[1] + at[3] + 6;
 			Ui.rrect(context, x, y, wide, 12, 6, accent, deep);
-			Ui.draw(context, named.label, x + 6, y + 2.6, 0xFF101010, true, 0.78F);
+			Ui.draw(context, label, x + 6, y + 2.7, 0xFF101010, true, 0.74F);
 		}
+	}
 
-		String title = selected == null ? "Edit HUD"
-				: selected.label + "  \u00B7  " + Math.round(ZenConfig.boxScale(selected) * 100) + "%  \u00B7  fade "
-				+ Math.round((1 - ZenConfig.boxOpacity(selected)) * 100) + "%";
-		Ui.drawCentered(context, title, width / 2.0, barY() - 27, Ui.TEXT, true, 1.05F);
-		Ui.drawCentered(context, selected == null ? "Click a box to change it  \u2022  Drag to move  \u2022  Pull its corner to resize"
-				: "Arrows nudge  \u2022  Shift stops snapping  \u2022  Delete hides", width / 2.0, barY() - 12, Ui.MUTED, false, 0.72F);
-		for (Button button : buttons()) button(context, button, mouseX, mouseY);
+	private void drawMiddle(DrawContext context, int mouseX, int mouseY) {
+		// It steps back while you drag, so it never hides where you are going.
+		float here = (1 - smooth(slid)) * (1 - 0.8F * ease("away", dragging != null && moving || resizing != null, 12));
+		Ui.setAlpha(smooth(appear) * here);
+		for (Button button : middleButtons()) button(context, button, mouseX, mouseY);
+		if (!open) {
+			Ui.drawCentered(context, "Drag to move  \u2022  Right-click a box for its options  \u2022  Shift stops snapping",
+					width / 2.0, height / 2.0 + 33, Ui.MUTED, false, 0.66F);
+		}
+		Ui.setAlpha(smooth(appear));
 	}
 
 	private void button(DrawContext context, Button button, int mouseX, int mouseY) {
-		boolean over = Ui.inside(mouseX, mouseY, button.x(), button.y(), button.width(), BUTTON);
-		boolean solid = button.primary() || over;
-		Ui.rrect(context, button.x(), button.y(), button.width(), BUTTON, 7, solid ? Ui.accent() : 0xE8222222,
-				solid ? Ui.accentDeep() : 0xE8161616);
-		Ui.ring(context, button.x(), button.y(), button.width(), BUTTON, 7, 1, Ui.withAlpha(0xFFFFFF, 0.18F));
+		float over = ease("button" + button.label(), button.holds(mouseX, mouseY), 18);
+		double grow = over * 0.8;
+		double x = button.x() - grow;
+		double y = button.y() - grow;
+		double wide = button.width() + 2 * grow;
+		double tall = Button.TALL + 2 * grow;
+		boolean solid = button.primary();
+		int top = solid ? Ui.accent() : Ui.mix(0xE8222222, Ui.accent(), over);
+		int bottom = solid ? Ui.accentDeep() : Ui.mix(0xE8161616, Ui.accentDeep(), over);
+		Ui.rrect(context, x, y, wide, tall, 7, top, bottom);
+		Ui.ring(context, x, y, wide, tall, 7, 1, Ui.withAlpha(0xFFFFFF, 0.16F + 0.25F * over));
 		float scale = (float) Math.min(0.76, (button.width() - 5) / Math.max(1.0F, Ui.width(button.label(), true, 1.0F)));
-		Ui.drawCentered(context, button.label(), button.x() + button.width() / 2, button.y() + (BUTTON - 9 * scale) / 2.0 + 0.4,
-				solid ? 0xFF101010 : Ui.TEXT, true, scale);
+		Ui.drawCentered(context, button.label(), button.x() + button.width() / 2, button.y() + (Button.TALL - 9 * scale) / 2.0 + 0.4,
+				solid || over > 0.5F ? 0xFF101010 : Ui.TEXT, true, scale);
+	}
+
+	private void drawPanel(DrawContext context, int mouseX, int mouseY) {
+		double x = panelX();
+		double wide = panelWidth();
+		double tall = height - 2 * MARGIN;
+		int body = Ui.withAlpha(ZenConfig.MENU_COLORS[ZenConfig.menuColorIndex()], (float) ZenConfig.menuOpacity());
+		if (Glass.ready()) {
+			Ui.liquid(context, x, MARGIN, wide, tall, 10, body);
+		} else {
+			Ui.shadow(context, x, MARGIN, wide, tall, 10, 5, 0.45F);
+			Ui.rrect(context, x, MARGIN, wide, tall, 10, body);
+		}
+		Ui.ring(context, x, MARGIN, wide, tall, 10, 1, 0x30FFFFFF);
+		Ui.rrect(context, x + 1, MARGIN + HEAD - 1, wide - 2, 0.5, 0, 0x22FFFFFF);
+		Ui.rrect(context, x + 1, height - MARGIN - FOOT, wide - 2, 0.5, 0, 0x22FFFFFF);
+
+		String title = detail == null ? "HUD" : detail.label;
+		double titleX = x + (detail == null ? 10 : 27);
+		Ui.draw(context, Ui.fit(title, true, 0.95F, x + wide - 45 - titleX), titleX, MARGIN + 8, Ui.TEXT, true, 0.95F);
+		if (detail == null) {
+			long on = boxes().size();
+			Ui.draw(context, on + " showing", titleX + Ui.width(title, true, 0.95F) + 6, MARGIN + 9.5, Ui.FAINT, false, 0.66F);
+		}
+		for (Button button : panelButtons()) button(context, button, mouseX, mouseY);
+
+		scroller.update(seconds, maxScroll());
+		context.enableScissor((int) x, (int) listTop(), (int) (x + wide), (int) listBottom());
+		Matrix3x2fStack matrices = context.getMatrices();
+		matrices.pushMatrix();
+		matrices.translate((1 - smooth(turned)) * (detail == null ? -16 : 16), 0.0F);
+		float alpha = smooth(appear) * turned;
+		Ui.setAlpha(alpha);
+		if (detail == null) {
+			drawList(context, mouseX, mouseY);
+		} else {
+			SettingsView.draw(context, rows(), innerX(), listTop() + 3 - scroller.at(), innerWidth(), listTop(), listBottom(),
+					mouseX, mouseY, null);
+		}
+		Ui.setAlpha(smooth(appear));
+		matrices.popMatrix();
+		context.disableScissor();
+
+		float most = maxScroll();
+		if (most > 0) {
+			double track = listBottom() - listTop() - 4;
+			double length = Math.max(12, track * track / (track + most));
+			Ui.rrect(context, x + wide - 5, listTop() + 2 + (track - length) * scroller.at() / most, 2, length, 1,
+					Ui.withAlpha(0xFFFFFF, 0.28F));
+		}
+	}
+
+	private HudBox hoveredRow(double mouseX, double mouseY) {
+		if (detail != null || mouseY < listTop() || mouseY >= listBottom()) return null;
+		for (Item item : items()) {
+			if (item.box() != null && Ui.inside(mouseX, mouseY, innerX(), listTop() + 3 + item.y() - scroller.at(),
+					innerWidth(), ROW)) return item.box();
+		}
+		return null;
+	}
+
+	private void drawList(DrawContext context, int mouseX, int mouseY) {
+		double x = innerX();
+		double wide = innerWidth();
+		HudBox under = hoveredRow(mouseX, mouseY);
+		for (Item item : items()) {
+			double y = listTop() + 3 + item.y() - scroller.at();
+			if (y + ROW < listTop() || y > listBottom()) continue;
+			HudBox box = item.box();
+			if (box == null) {
+				Ui.draw(context, item.title().toUpperCase(), x + 2, y + 4, 0xFFAEAEAE, true, 0.62F);
+				continue;
+			}
+			boolean on = box.enabled();
+			float over = ease("row" + box.name(), box == under, 18);
+			float lit = ease("on" + box.name(), on, 14);
+			Ui.rrect(context, x, y, wide, ROW, 5, Ui.mix(0x0DFFFFFF, 0x22FFFFFF, over));
+			if (box == selected) Ui.ring(context, x, y, wide, ROW, 5, 1, Ui.accent());
+
+			Matrix3x2fStack matrices = context.getMatrices();
+			matrices.pushMatrix();
+			matrices.translate((float) (x + 10 + over * 1.5), (float) (y + ROW / 2));
+			matrices.scale(0.72F, 0.72F);
+			context.drawItem(Icons.of(box.feature), -8, -8);
+			matrices.popMatrix();
+
+			Ui.draw(context, Ui.fit(box.label, true, 0.74F, wide - 48), x + 20 + over * 1.5, y + 5.6,
+					Ui.mix(0xFF8A8A8A, 0xFFFFFFFF, lit), true, 0.74F);
+			Ui.toggle(context, x + wide - 21, y + 4.5, 17, 9, lit, Ui.accent(), Ui.accentDeep());
+		}
 	}
 
 	// ------------------------------------------------------------ input
 
 	private double[] corner(HudBox box) {
 		double[] at = box.bounds(width, height);
-		return new double[]{Math.min(width - HANDLE, at[0] + at[2] - HANDLE / 2), Math.min(height - HANDLE, at[1] + at[3] - HANDLE / 2)};
+		return new double[]{Math.min(width - HANDLE, at[0] + at[2] - 2), Math.min(height - HANDLE, at[1] + at[3] - 2)};
 	}
 
-	private HudBox boxAt(double mouseX, double mouseY) {
-		List<HudBox> list = boxes();
-		// Topmost (last drawn) box wins.
-		for (int i = list.size() - 1; i >= 0; i--) {
-			double[] at = list.get(i).bounds(width, height);
-			if (Ui.inside(mouseX, mouseY, at[0], at[1], at[2], at[3])) return list.get(i);
-		}
-		return null;
+	private double[] cross(HudBox box) {
+		double[] at = box.bounds(width, height);
+		return new double[]{Math.min(width - HANDLE - 1, at[0] + at[2] - 2), Math.max(0, at[1] - HANDLE + 1)};
+	}
+
+	private boolean onHandle(double mouseX, double mouseY) {
+		if (selected == null || !selected.enabled()) return false;
+		double[] corner = corner(selected);
+		return Ui.inside(mouseX, mouseY, corner[0] - 2, corner[1] - 2, HANDLE + 4, HANDLE + 4);
 	}
 
 	@Override
 	public boolean mouseClicked(Click click, boolean doubled) {
 		double mouseX = client.mouse.getScaledX(client.getWindow());
 		double mouseY = client.mouse.getScaledY(client.getWindow());
+		boolean primary = click.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT;
 
-		if (adding) {
-			if (click.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return true;
-			Button back = addingDone();
-			if (Ui.inside(mouseX, mouseY, back.x(), back.y(), back.width(), BUTTON)) {
-				back.action().run();
-				return true;
-			}
-			List<HudBox> list = all();
-			for (int i = 0; i < list.size(); i++) {
-				double[] at = chip(i);
-				if (Ui.inside(mouseX, mouseY, at[0], at[1], at[2], at[3])) {
-					show(list.get(i), !list.get(i).enabled());
-					break;
-				}
-			}
+		if (overPanel(mouseX, mouseY)) {
+			if (primary) pressPanel(mouseX, mouseY);
 			return true;
 		}
 		if (click.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
 			HudBox box = boxAt(mouseX, mouseY);
-			if (box != null) settings(box);
+			if (box != null) {
+				UiSounds.click();
+				openPanel(box);
+				pick(box);
+			}
 			return true;
 		}
-		if (click.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return super.mouseClicked(click, doubled);
-		for (Button button : buttons()) {
-			if (Ui.inside(mouseX, mouseY, button.x(), button.y(), button.width(), BUTTON)) {
+		if (!primary) return super.mouseClicked(click, doubled);
+		for (Button button : middleButtons()) {
+			if (button.holds(mouseX, mouseY)) {
+				UiSounds.click();
 				button.action().run();
 				return true;
 			}
 		}
 		if (selected != null && selected.enabled()) {
-			double[] corner = corner(selected);
-			if (Ui.inside(mouseX, mouseY, corner[0] - 2, corner[1] - 2, HANDLE + 4, HANDLE + 4)) {
+			double[] cross = cross(selected);
+			if (Ui.inside(mouseX, mouseY, cross[0], cross[1], HANDLE + 1, HANDLE + 1)) {
+				hide(selected);
+				return true;
+			}
+			if (onHandle(mouseX, mouseY)) {
 				double[] at = selected.bounds(width, height);
 				resizing = selected;
 				startScale = ZenConfig.boxScale(selected);
 				startReach = Math.max(4, Math.hypot(mouseX - at[0], mouseY - at[1]));
+				UiSounds.pickUp();
 				return true;
 			}
 		}
-		selected = boxAt(mouseX, mouseY);
-		if (selected != null) {
-			double[] at = selected.bounds(width, height);
-			dragging = selected;
-			moving = false;
-			pressX = mouseX;
-			pressY = mouseY;
-			grabX = mouseX - at[0];
-			grabY = mouseY - at[1];
+		HudBox box = boxAt(mouseX, mouseY);
+		if (box == null) {
+			// A press on nothing lets go.
+			selected = null;
+			if (open) look(null);
+			return true;
 		}
+		double[] at = box.bounds(width, height);
+		pick(box);
+		dragging = box;
+		moving = false;
+		pressX = mouseX;
+		pressY = mouseY;
+		grabX = mouseX - at[0];
+		grabY = mouseY - at[1];
+		UiSounds.pickUp();
 		return true;
+	}
+
+	private void pressPanel(double mouseX, double mouseY) {
+		for (Button button : panelButtons()) {
+			if (button.holds(mouseX, mouseY)) {
+				button.action().run();
+				return;
+			}
+		}
+		if (mouseY < listTop() || mouseY >= listBottom()) return;
+		// A press on a slider's track drags it; anywhere else may scroll.
+		if (detail != null) {
+			double top = listTop() + 3 - scroller.at();
+			double y = top;
+			for (Settings.Setting row : rows()) {
+				if (row instanceof Settings.Slider && Ui.inside(mouseX, mouseY, innerX(), y, innerWidth(), row.height())) {
+					sliding = SettingsView.click(rows(), innerX(), top, innerWidth(), mouseX, mouseY).drag();
+					if (sliding != null) return;
+				}
+				y += row.height() + SettingsView.GAP;
+			}
+		}
+		panelPressed = true;
+		swiped = false;
+		pressX = mouseX;
+		pressY = mouseY;
+		scroller.grab();
+		pressScroll = scroller.at();
+	}
+
+	/** The button came up in the panel without scrolling. */
+	private void tapPanel(double mouseX, double mouseY) {
+		if (detail != null) {
+			SettingsView.click(rows(), innerX(), listTop() + 3 - scroller.at(), innerWidth(), mouseX, mouseY);
+			ZenConfig.save();
+			return;
+		}
+		HudBox box = hoveredRow(mouseX, mouseY);
+		if (box == null) return;
+		if (mouseX >= innerX() + innerWidth() - 26) {
+			show(box, !box.enabled());
+			if (!box.enabled() && selected == box) selected = null;
+			return;
+		}
+		if (!box.enabled()) show(box, true);
+		else UiSounds.click();
+		pick(box);
 	}
 
 	/**
@@ -373,6 +683,15 @@ public class HudEditorScreen extends Screen {
 	public boolean mouseDragged(Click click, double offsetX, double offsetY) {
 		double mouseX = client.mouse.getScaledX(client.getWindow());
 		double mouseY = client.mouse.getScaledY(client.getWindow());
+		if (sliding != null) {
+			SettingsView.slide(sliding, innerX(), innerWidth(), mouseX);
+			return true;
+		}
+		if (panelPressed) {
+			if (Math.abs(mouseY - pressY) > 4) swiped = true;
+			if (swiped) scroller.drag(pressScroll - (float) (mouseY - pressY), maxScroll());
+			return true;
+		}
 		if (resizing != null) {
 			double[] at = resizing.bounds(width, height);
 			ZenConfig.setBoxScale(resizing, startScale * Math.hypot(mouseX - at[0], mouseY - at[1]) / startReach);
@@ -402,9 +721,22 @@ public class HudEditorScreen extends Screen {
 
 	@Override
 	public boolean mouseReleased(Click click) {
+		if (sliding != null) {
+			sliding = null;
+			ZenConfig.save();
+			return true;
+		}
+		if (panelPressed) {
+			panelPressed = false;
+			scroller.release();
+			if (!swiped) tapPanel(pressX, pressY);
+			return true;
+		}
 		if (dragging == null && resizing == null) return super.mouseReleased(click);
+		if (dragging != null && moving || resizing != null) UiSounds.drop();
 		dragging = null;
 		resizing = null;
+		moving = false;
 		guideX = -1;
 		guideY = -1;
 		ZenConfig.save();
@@ -413,17 +745,27 @@ public class HudEditorScreen extends Screen {
 
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-		HudBox box = adding ? null : boxAt(mouseX, mouseY);
+		if (overPanel(mouseX, mouseY)) {
+			scroller.wheel(verticalAmount, maxScroll());
+			return true;
+		}
+		HudBox box = boxAt(mouseX, mouseY);
 		if (box == null) return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
-		selected = box;
+		pick(box);
 		resize(box, Math.signum(verticalAmount) * 0.05);
 		return true;
 	}
 
 	@Override
 	public boolean keyPressed(KeyInput input) {
-		if (adding && input.isEscape()) {
-			adding = false;
+		if (input.isEscape() && open) {
+			if (detail != null) {
+				look(null);
+				selected = null;
+				UiSounds.back();
+			} else {
+				closePanel();
+			}
 			return true;
 		}
 		if (selected != null && selected.enabled()) {
@@ -458,13 +800,46 @@ public class HudEditorScreen extends Screen {
 		return false;
 	}
 
-	/** Used by the game test to show a box as picked. */
-	public void select(HudBox box) {
-		selected = box;
+	/** The middle of the button that brings the panel out. For the automatic tests, like the ones below. */
+	public double[] modulesButton() {
+		Button button = middleButtons().getFirst();
+		return new double[]{button.x() + button.width() / 2, button.y() + Button.TALL / 2};
 	}
 
-	/** Used by the game test to look at the list of boxes. */
+	/** The middle of a box's row in the panel's list, or of the switch at its end. */
+	public double[] rowPoint(HudBox box, boolean onSwitch) {
+		for (Item item : items()) {
+			if (item.box() == box) {
+				return new double[]{innerX() + (onSwitch ? innerWidth() - 12 : innerWidth() / 3),
+						listTop() + 3 + item.y() - scroller.at() + ROW / 2};
+			}
+		}
+		return null;
+	}
+
+	/** The box whose look the panel is showing, or null. */
+	public HudBox shownBox() {
+		return detail;
+	}
+
+	public boolean panelOpen() {
+		return open;
+	}
+
+	/** Used by the game test to show a box as picked, with its options out. */
+	public void select(HudBox box) {
+		selected = box;
+		open = true;
+		slid = 1;
+		appear = 1;
+		look(box);
+		turned = 1;
+	}
+
+	/** Used by the game test to look at the panel's list of boxes. */
 	public void showList() {
-		adding = true;
+		open = true;
+		slid = 1;
+		appear = 1;
 	}
 }

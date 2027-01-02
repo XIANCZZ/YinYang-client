@@ -39,8 +39,12 @@ public class ZenScreen extends Screen {
 	private Feature shownPage;
 	private float contentFade;
 	private float indicatorX = -1;
-	private float scroll;
-	private float scrollTarget;
+	private final Scroller scroller = new Scroller();
+	/** Which way the page slides in from: -1 left, 1 right, 0 from below. */
+	private int slideFrom;
+	/** Seconds since the page changed, for cards that arrive one after another. */
+	private float sinceChange;
+	private boolean heard;
 	/** Where the grid was before a module page was opened. */
 	private float gridScroll;
 	private Settings.Slider dragging;
@@ -103,7 +107,7 @@ public class ZenScreen extends Screen {
 	public double[] cardCenter(Feature feature) {
 		for (Entry item : items()) {
 			if (item.feature() == feature) {
-				return new double[]{contentX + item.x() + item.width() / 2, listTop + item.y() - scroll + cardHeight / 2.0};
+				return new double[]{contentX + item.x() + item.width() / 2, listTop + item.y() - scroller.at() + cardHeight / 2.0};
 			}
 		}
 		return null;
@@ -128,6 +132,10 @@ public class ZenScreen extends Screen {
 		listBottom = panelY + panelHeight - (compact ? 12 : 15);
 		cardHeight = compact ? 28 : 34;
 		layoutContent();
+		if (!heard) {
+			heard = true;
+			UiSounds.menuOpen();
+		}
 	}
 
 	private boolean wardrobe() {
@@ -249,17 +257,18 @@ public class ZenScreen extends Screen {
 		if (shownTab != tab || shownPage != open) {
 			layoutContent();
 			boolean back = shownPage != null && open == null && shownTab == tab;
+			slideFrom = shownTab < 0 ? 0 : shownTab != tab ? Integer.signum(tab - shownTab) : back ? -1 : 1;
+			sinceChange = 0;
 			shownTab = tab;
 			shownPage = open;
 			contentFade = 0.0F;
 			listening = null;
-			scroll = Math.clamp(back ? gridScroll : startScroll, 0.0F, maxScroll());
-			scrollTarget = scroll;
+			scroller.jump(Math.clamp(back ? gridScroll : startScroll, 0.0F, maxScroll()));
 			startScroll = 0.0F;
 		}
 		contentFade = Math.min(1.0F, contentFade + seconds * 6.0F);
-		scrollTarget = Math.clamp(scrollTarget, 0.0F, maxScroll());
-		scroll = Ui.approach(scroll, scrollTarget, seconds, 18);
+		sinceChange += seconds;
+		scroller.update(seconds, maxScroll());
 
 		Matrix3x2fStack matrices = context.getMatrices();
 		matrices.pushMatrix();
@@ -295,12 +304,12 @@ public class ZenScreen extends Screen {
 		context.enableScissor(contentX - 3, listTop, panelX + panelWidth - 4, listBottom);
 		Matrix3x2fStack matrices = context.getMatrices();
 		matrices.pushMatrix();
-		matrices.translate(0.0F, (1.0F - fade) * 6.0F);
+		matrices.translate((1.0F - fade) * 14.0F * slideFrom, slideFrom == 0 ? (1.0F - fade) * 6.0F : 0.0F);
 		drawCards(context, mouseX, mouseY, seconds, accent);
 		if (wardrobe()) {
-			FittingRoom.drawGrid(context, contentX, listTop - scroll, contentWidth, compact, listTop, listBottom);
+			FittingRoom.drawGrid(context, contentX, listTop - scroller.at(), contentWidth, compact, listTop, listBottom);
 		}
-		SettingsView.draw(context, rows(), contentX, listTop - scroll + rowsTop(), contentWidth, listTop, listBottom,
+		SettingsView.draw(context, rows(), contentX, listTop - scroller.at() + rowsTop(), contentWidth, listTop, listBottom,
 				mouseX, mouseY, listening);
 		matrices.popMatrix();
 		context.disableScissor();
@@ -317,7 +326,7 @@ public class ZenScreen extends Screen {
 		double track = listBottom - listTop;
 		double length = Math.max(12, track * track / (track + most));
 		double x = contentX + contentWidth + 2;
-		Ui.rrect(context, x, listTop + (track - length) * scroll / most, 2, length, 1, Ui.withAlpha(0xFFFFFF, 0.28F));
+		Ui.rrect(context, x, listTop + (track - length) * scroller.at() / most, 2, length, 1, Ui.withAlpha(0xFFFFFF, 0.28F));
 	}
 
 	private int previewX() {
@@ -490,9 +499,10 @@ public class ZenScreen extends Screen {
 
 	private void drawCards(DrawContext context, int mouseX, int mouseY, float seconds, int accent) {
 		boolean listHover = mouseY >= listTop && mouseY < listBottom;
+		int order = 0;
 		for (Entry item : items()) {
 			double x = contentX + item.x();
-			double y = listTop + item.y() - scroll;
+			double y = listTop + item.y() - scroller.at();
 			if (item.feature() == null) {
 				String title = item.title().toUpperCase(Locale.ROOT);
 				Ui.draw(context, title, x + 1, y + 3, 0xFFAEAEAE, true, 0.64F);
@@ -502,6 +512,9 @@ public class ZenScreen extends Screen {
 				continue;
 			}
 			if (y + cardHeight < listTop - 2 || y > listBottom + 2) continue;
+			// Each card settles a moment after the one before it.
+			float arrive = Math.clamp((sinceChange - Math.min(order++, 12) * 0.018F) / 0.16F, 0.0F, 1.0F);
+			y += (1.0F - arrive) * (1.0F - arrive) * 9.0F;
 			Feature feature = item.feature();
 			double w = item.width();
 			boolean over = listHover && Ui.inside(mouseX, mouseY, x, y, w, cardHeight);
@@ -510,6 +523,7 @@ public class ZenScreen extends Screen {
 			on = Ui.approach(on, ZenConfig.isOn(feature) ? 1.0F : 0.0F, seconds, 14);
 			switches.put(feature, on);
 
+			y -= h;
 			Ui.rrect(context, x, y, w, cardHeight, 6, Ui.mix(0x0DFFFFFF, 0x18FFFFFF, h));
 			Ui.ring(context, x, y, w, cardHeight, 6, 1, Ui.mix(0x12FFFFFF, Ui.withAlpha(accent, 0.55F), h));
 
@@ -544,14 +558,15 @@ public class ZenScreen extends Screen {
 	private Entry cardAt(double mouseX, double mouseY) {
 		if (mouseY < listTop || mouseY >= listBottom) return null;
 		for (Entry item : items()) {
-			if (item.feature() != null && Ui.inside(mouseX, mouseY, contentX + item.x(), listTop + item.y() - scroll,
+			if (item.feature() != null && Ui.inside(mouseX, mouseY, contentX + item.x(), listTop + item.y() - scroller.at(),
 					item.width(), cardHeight)) return item;
 		}
 		return null;
 	}
 
 	private void openPage(Feature feature) {
-		gridScroll = scroll;
+		gridScroll = scroller.at();
+		UiSounds.expand();
 		open = feature;
 		searching = false;
 	}
@@ -574,21 +589,23 @@ public class ZenScreen extends Screen {
 		if (click.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return super.mouseClicked(click, doubled);
 
 		if (Ui.inside(mouseX, mouseY, closeX(), closeY(), 16, 16)) {
+			UiSounds.back();
 			close();
 			return true;
 		}
 		if (open == null && client.world != null && Ui.inside(mouseX, mouseY, editX(), closeY(), editWidth(), 16)) {
+			UiSounds.click();
 			editHud();
 			return true;
 		}
 		int picked = tabAt(mouseX, mouseY);
 		if (picked >= 0) {
+			if (tab != picked || open != null) UiSounds.tab();
 			tab = picked;
 			open = null;
 			search = "";
 			searching = false;
-			scroll = 0;
-			scrollTarget = 0;
+			scroller.jump(0);
 			layoutContent();
 			return true;
 		}
@@ -597,10 +614,12 @@ public class ZenScreen extends Screen {
 		if (open != null) {
 			if (Ui.inside(mouseX, mouseY, backX(), closeY(), 16, 16)) {
 				open = null;
+				UiSounds.back();
 				return true;
 			}
 			if (Ui.inside(mouseX, mouseY, switchX() - 2, closeY(), 32, 16)) {
 				ZenConfig.toggle(open);
+				UiSounds.toggle(ZenConfig.isOn(open));
 				return true;
 			}
 		}
@@ -610,17 +629,17 @@ public class ZenScreen extends Screen {
 			return true;
 		}
 		if (wardrobe() && FittingRoom.tapHeader(mouseX, mouseY, contentX, baseTop, contentWidth, compact)) {
-			scroll = 0;
-			scrollTarget = 0;
+			UiSounds.tab();
+			scroller.jump(0);
 			return true;
 		}
 		if (mouseY < listTop || mouseY >= listBottom || mouseX < contentX - 3) return super.mouseClicked(click, doubled);
 
 		// A press on a slider's track drags it; anywhere else may scroll.
-		double y = listTop - scroll + rowsTop();
+		double y = listTop - scroller.at() + rowsTop();
 		for (Settings.Setting row : rows()) {
 			if (row instanceof Settings.Slider && Ui.inside(mouseX, mouseY, contentX, y, contentWidth, row.height())) {
-				dragging = SettingsView.click(rows(), contentX, listTop - scroll + rowsTop(), contentWidth, mouseX, mouseY).drag();
+				dragging = SettingsView.click(rows(), contentX, listTop - scroller.at() + rowsTop(), contentWidth, mouseX, mouseY).drag();
 				if (dragging != null) return true;
 			}
 			y += row.height() + SettingsView.GAP;
@@ -629,7 +648,8 @@ public class ZenScreen extends Screen {
 		swiped = false;
 		pressX = mouseX;
 		pressY = mouseY;
-		pressScroll = scrollTarget;
+		scroller.grab();
+		pressScroll = scroller.at();
 		return true;
 	}
 
@@ -638,19 +658,24 @@ public class ZenScreen extends Screen {
 		Entry card = cardAt(mouseX, mouseY);
 		if (card != null) {
 			double x = contentX + card.x();
-			double y = listTop + card.y() - scroll;
-			if (overDots(mouseX, mouseY, x, y, card.width())) openPage(card.feature());
-			else ZenConfig.toggle(card.feature());
+			double y = listTop + card.y() - scroller.at();
+			if (overDots(mouseX, mouseY, x, y, card.width())) {
+				openPage(card.feature());
+			} else {
+				ZenConfig.toggle(card.feature());
+				UiSounds.toggle(ZenConfig.isOn(card.feature()));
+			}
 			return;
 		}
-		if (wardrobe() && mouseY < listTop - scroll + rowsTop()) {
+		if (wardrobe() && mouseY < listTop - scroller.at() + rowsTop()) {
 			if (mouseX < contentX + contentWidth) {
-				FittingRoom.tapGrid(mouseX, mouseY, contentX, listTop - scroll, contentWidth, compact);
+				UiSounds.click();
+				FittingRoom.tapGrid(mouseX, mouseY, contentX, listTop - scroller.at(), contentWidth, compact);
 			}
 			return;
 		}
 		List<Settings.Setting> rows = rows();
-		SettingsView.Hit hit = SettingsView.click(rows, contentX, listTop - scroll + rowsTop(), contentWidth, mouseX, mouseY);
+		SettingsView.Hit hit = SettingsView.click(rows, contentX, listTop - scroller.at() + rowsTop(), contentWidth, mouseX, mouseY);
 		listening = hit.listen();
 	}
 
@@ -670,8 +695,7 @@ public class ZenScreen extends Screen {
 		double mouseY = client.mouse.getScaledY(client.getWindow());
 		if (Math.abs(mouseY - pressY) > 4) swiped = true;
 		if (swiped) {
-			scrollTarget = Math.clamp(pressScroll - (float) (mouseY - pressY), 0.0F, maxScroll());
-			scroll = scrollTarget;
+			scroller.drag(pressScroll - (float) (mouseY - pressY), maxScroll());
 		}
 		return true;
 	}
@@ -689,6 +713,7 @@ public class ZenScreen extends Screen {
 		}
 		if (!pressed) return super.mouseReleased(click);
 		pressed = false;
+		scroller.release();
 		if (!swiped) tap(pressX, pressY);
 		return true;
 	}
@@ -696,7 +721,7 @@ public class ZenScreen extends Screen {
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
 		if (maxScroll() > 0) {
-			scrollTarget = Math.clamp(scrollTarget - (float) verticalAmount * 28.0F, 0.0F, maxScroll());
+			scroller.wheel(verticalAmount, maxScroll());
 			return true;
 		}
 		return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
@@ -741,8 +766,7 @@ public class ZenScreen extends Screen {
 
 	private void searched() {
 		layoutContent();
-		scroll = 0;
-		scrollTarget = 0;
+		scroller.jump(0);
 	}
 
 	@Override
