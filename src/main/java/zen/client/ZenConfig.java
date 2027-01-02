@@ -41,6 +41,9 @@ public final class ZenConfig {
 		int panelColor = 0;
 		int menuColor = 0;
 		double menuOpacity = 0.93;
+		double uiVolume = 0.6;
+		/** Which side the HUD editor's panel comes from. */
+		boolean editorLeft = false;
 		int menuLogo = 0;
 		int font = 0;
 		double hitboxSize = 1.0;
@@ -546,6 +549,23 @@ public final class ZenConfig {
 
 	public static void setMenuOpacity(double value) {
 		data.menuOpacity = Math.clamp(value, 0.4, 1.0);
+	}
+
+	public static double uiVolume() {
+		return Math.clamp(data.uiVolume, 0.0, 1.0);
+	}
+
+	public static void setUiVolume(double value) {
+		data.uiVolume = Math.clamp(value, 0.0, 1.0);
+	}
+
+	public static boolean editorLeft() {
+		return data.editorLeft;
+	}
+
+	public static void setEditorLeft(boolean left) {
+		data.editorLeft = left;
+		save();
 	}
 
 	/** 0 the Zen logo, 1 the Minecraft logo. */

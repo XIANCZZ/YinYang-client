@@ -230,6 +230,13 @@ final class Settings {
 		return list;
 	}
 
+	/** The look rows of one box, for the HUD editor's panel. */
+	static List<Setting> box(HudBox box) {
+		List<Setting> list = new ArrayList<>();
+		look(list, box, null);
+		return list;
+	}
+
 	/** The rows every HUD box has. */
 	private static void look(List<Setting> list, HudBox box, Runnable move) {
 		list.add(new Header("Look on screen"));
@@ -266,7 +273,7 @@ final class Settings {
 		if (box.isText() && box != HudBox.SPRINT) {
 			list.add(new Toggle("Show label", () -> ZenConfig.boxLabel(box), on -> ZenConfig.setBoxLabel(box, on)));
 		}
-		if (inWorld()) list.add(new Action("Position", "Move", move));
+		if (move != null && inWorld()) list.add(new Action("Position", "Move", move));
 		list.add(new Action("Give all boxes this look", "Apply", () -> {
 			ZenConfig.copyBoxLook(box);
 			ZenHud.notice("Look copied to every box");
@@ -358,6 +365,10 @@ final class Settings {
 			ZenConfig.resetPositions();
 			ZenHud.notice("HUD reset");
 		}));
+
+		list.add(new Header("Sound"));
+		list.add(module("Interface sounds", Feature.UI_SOUNDS));
+		list.add(slider("Volume", 0.0, 1.0, ZenConfig::uiVolume, ZenConfig::setUiVolume, () -> percent(ZenConfig.uiVolume())));
 
 		list.add(new Header("Keys"));
 		for (Keys.Own own : Keys.own()) {

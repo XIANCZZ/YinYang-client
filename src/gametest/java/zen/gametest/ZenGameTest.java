@@ -30,6 +30,15 @@ public class ZenGameTest implements FabricClientGameTest {
 		});
 	}
 
+	/** A place in the HUD editor, in window pixels. */
+	private static int[] point(ClientGameTestContext context, java.util.function.Function<HudEditorScreen, double[]> where) {
+		return context.computeOnClient(client -> {
+			double scale = client.getWindow().getScaleFactor();
+			double[] at = where.apply((HudEditorScreen) client.currentScreen);
+			return new int[]{(int) (at[0] * scale), (int) (at[1] * scale)};
+		});
+	}
+
 	private static void click(ClientGameTestContext context, int[] at, int button) {
 		context.getInput().setCursorPos(at[0], at[1]);
 		context.waitTicks(3);
@@ -496,6 +505,44 @@ public class ZenGameTest implements FabricClientGameTest {
 			});
 			context.waitTicks(15);
 			context.takeScreenshot("4b-hud-editor-list");
+
+			// Real presses: the small button brings the panel out, a switch works and a row opens its options.
+			context.setScreen(HudEditorScreen::new);
+			context.waitTicks(10);
+			click(context, point(context, editor -> editor.modulesButton()), org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT);
+			if (!context.computeOnClient(client -> ((HudEditorScreen) client.currentScreen).panelOpen())) {
+				throw new AssertionError("the button did not open the panel");
+			}
+			boolean sprint = ZenConfig.isOn(Feature.SPRINT_STATUS);
+			click(context, point(context, editor -> editor.rowPoint(HudBox.SPRINT, true)), org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT);
+			if (ZenConfig.isOn(Feature.SPRINT_STATUS) == sprint) throw new AssertionError("the switch did nothing");
+			click(context, point(context, editor -> editor.rowPoint(HudBox.SPRINT, true)), org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT);
+			click(context, point(context, editor -> editor.rowPoint(HudBox.SPRINT, false)), org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT);
+			if (context.computeOnClient(client -> ((HudEditorScreen) client.currentScreen).shownBox()) != HudBox.SPRINT) {
+				throw new AssertionError("a row did not open its options");
+			}
+			context.takeScreenshot("4b-hud-editor-picked-from-list");
+
+			// Dragging a box moves it.
+			context.setScreen(HudEditorScreen::new);
+			context.waitTicks(10);
+			int[] from = context.computeOnClient(client -> {
+				double scale = client.getWindow().getScaleFactor();
+				double[] at = HudBox.FPS.bounds(client.getWindow().getScaledWidth(), client.getWindow().getScaledHeight());
+				return new int[]{(int) ((at[0] + at[2] / 2) * scale), (int) ((at[1] + at[3] / 2) * scale)};
+			});
+			context.getInput().setCursorPos(from[0], from[1]);
+			context.waitTicks(3);
+			context.getInput().holdMouse(org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT);
+			context.waitTicks(3);
+			context.getInput().setCursorPos(from[0] + 240, from[1] + 120);
+			context.waitTicks(5);
+			context.takeScreenshot("4b-hud-editor-dragging");
+			context.getInput().releaseMouse(org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT);
+			context.waitTicks(5);
+			if (!ZenConfig.moved(HudBox.FPS)) throw new AssertionError("dragging did not move the box");
+			ZenConfig.resetBox(HudBox.FPS);
+			ZenConfig.resetPositions();
 			// The new background styles.
 			ZenConfig.setBoxGlass(HudBox.FPS, 4);
 			ZenConfig.setBoxGlass(HudBox.PING, 5);
@@ -517,6 +564,16 @@ public class ZenGameTest implements FabricClientGameTest {
 			context.setScreen(() -> null);
 			context.waitTicks(10);
 			context.takeScreenshot("6-small-hud");
+			context.setScreen(HudEditorScreen::new);
+			context.waitTicks(15);
+			context.takeScreenshot("6b-small-editor");
+			context.setScreen(() -> {
+				HudEditorScreen editor = new HudEditorScreen();
+				editor.select(HudBox.CLOCK);
+				return editor;
+			});
+			context.waitTicks(15);
+			context.takeScreenshot("6c-small-editor-box");
 		}
 
 		// Back at the title screen: the Zen main menu, at the normal GUI size again.

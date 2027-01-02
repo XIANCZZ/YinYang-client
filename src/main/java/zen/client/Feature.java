@@ -39,6 +39,7 @@ public enum Feature {
 	LOW_SHIELD(Category.VISUAL, "Low shield", false, "Your shield covers less of the screen"),
 	LOOT_BEAMS(Category.VISUAL, "Loot beams", true, "Light and a name over dropped items"),
 	HIT_COLOR(Category.VISUAL, "Hit colour", false, "Your own colour when something is hurt"),
+	UI_SOUNDS(Category.VISUAL, "Interface sounds", true, "Soft clicks in menus and the HUD editor"),
 	LIQUID_GLASS(Category.VISUAL, "Liquid glass", true, "Real blur and bending behind panels"),
 	MAIN_MENU(Category.VISUAL, "YinYang main menu", true, "Custom title screen"),
 	LOW_FIRE(Category.VISUAL, "Low fire", false, "Lowers the fire overlay"),
