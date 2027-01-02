@@ -309,7 +309,7 @@ public class ZenScreen extends Screen {
 		if (wardrobe()) {
 			FittingRoom.drawGrid(context, contentX, listTop - scroller.at(), contentWidth, compact, listTop, listBottom);
 		}
-		SettingsView.draw(context, rows(), contentX, listTop - scroller.at()er.at() + rowsTop(), contentWidth, listTop, listBottom,
+		SettingsView.draw(context, rows(), contentX, listTop - scroller.at() + rowsTop(), contentWidth, listTop, listBottom,
 				mouseX, mouseY, listening);
 		matrices.popMatrix();
 		context.disableScissor();
@@ -636,10 +636,10 @@ public class ZenScreen extends Screen {
 		if (mouseY < listTop || mouseY >= listBottom || mouseX < contentX - 3) return super.mouseClicked(click, doubled);
 
 		// A press on a slider's track drags it; anywhere else may scroll.
-		double y = listTop - scroller.at()er.at() + rowsTop();
+		double y = listTop - scroller.at() + rowsTop();
 		for (Settings.Setting row : rows()) {
 			if (row instanceof Settings.Slider && Ui.inside(mouseX, mouseY, contentX, y, contentWidth, row.height())) {
-				dragging = SettingsView.click(rows(), contentX, listTop - scroller.at()er.at() + rowsTop(), contentWidth, mouseX, mouseY).drag();
+				dragging = SettingsView.click(rows(), contentX, listTop - scroller.at() + rowsTop(), contentWidth, mouseX, mouseY).drag();
 				if (dragging != null) return true;
 			}
 			y += row.height() + SettingsView.GAP;
@@ -667,15 +667,15 @@ public class ZenScreen extends Screen {
 			}
 			return;
 		}
-		if (wardrobe() && mouseY < listTop - scroller.at()er.at() + rowsTop()) {
+		if (wardrobe() && mouseY < listTop - scroller.at() + rowsTop()) {
 			if (mouseX < contentX + contentWidth) {
 				UiSounds.click();
-				FittingRoom.tapGrid(mouseX, mouseY, contentX, listTop - scroller.at()er.at(), contentWidth, compact);
+				FittingRoom.tapGrid(mouseX, mouseY, contentX, listTop - scroller.at(), contentWidth, compact);
 			}
 			return;
 		}
 		List<Settings.Setting> rows = rows();
-		SettingsView.Hit hit = SettingsView.click(rows, contentX, listTop - scroller.at()er.at() + rowsTop(), contentWidth, mouseX, mouseY);
+		SettingsView.Hit hit = SettingsView.click(rows, contentX, listTop - scroller.at() + rowsTop(), contentWidth, mouseX, mouseY);
 		listening = hit.listen();
 	}
 
